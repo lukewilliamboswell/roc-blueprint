@@ -759,6 +759,11 @@ program_fixtures = [
 		\\[Name("bad"), Environment("dev", [Programs([Fetch("roc-stable", Recipes.roc_nightly("v1.0"))])])]
 	),
 	bad_quote(
+		"BadRocReleaseVersion",
+		"is not a numbered Roc release version",
+		\\[Name("bad"), Environment("dev", [Programs([Fetch("roc-stable", Recipes.roc_release("v0.1.0"))])])]
+	),
+	bad_quote(
 		"InsecureUrl",
 		"is not a download URL",
 		\\[Name("bad"), Environment("dev", [Programs([Fetch("tool", |_| File("http://example.test/tool"))])])]

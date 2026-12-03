@@ -197,6 +197,13 @@ Apple Silicon and Intel macOS and x86_64 Windows, and `Unavailable` for any
 other system. Fetched as `roc-stable`, it is the compiler a script that
 starts `#!/usr/bin/env roc-stable` runs on.
 
+`Recipes.roc_release(version)`::
+The Roc compiler of a numbered release from
+https://github.com/roc-lang/roc/releases[roc-lang/roc]. Pass the release's
+three-part version, for example `Recipes.roc_release("0.1.0")`. It uses the
+same supported systems as `Recipes.roc_nightly` and fetches the complete
+compiler archive.
+
 === Write a recipe
 
 A recipe is an ordinary function, so a project writes its own for a program
