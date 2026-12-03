@@ -32,15 +32,15 @@
 ##
 ## Every quoted value is checked as it compiles, through the `from_quote` of
 ## `Tool`, `System`, `FlakeRef`, `InputName`, `EnvName`, `TaskName`,
-## `WorkflowName`, `ProgramName`, `Url`, `UrlTemplate`, `Member`, or
-## `NightlyTag`.
+## `WorkflowName`, `ProgramName`, `Url`, `UrlTemplate`, `Member`,
+## `NightlyTag`, or `RocReleaseVersion`.
 ## Whole-config rules, including missing names and duplicate shells, are
 ## also checked at compile time by lowering `config` to the rendered Spec.
 platform ""
 	requires {
 		config : List(Config.Setting)
 	}
-	exposes [Config, EnvName, FlakeRef, InputName, Member, NightlyTag, ProgramName, ProviderSource, Recipes, System, TaskName, Tool, Url, UrlTemplate, Val, WorkflowName]
+	exposes [Config, EnvName, FlakeRef, InputName, Member, NightlyTag, ProgramName, ProviderSource, Recipes, RocReleaseVersion, System, TaskName, Tool, Url, UrlTemplate, Val, WorkflowName]
 	packages {
 		core: "../blueprint-core/main.roc",
 		nix: "../blueprint-nix/main.roc",
@@ -71,6 +71,7 @@ import NightlyTag
 import ProviderSource
 import ProgramName
 import Recipes
+import RocReleaseVersion
 import System
 import Url
 import UrlTemplate
