@@ -1,9 +1,11 @@
 = roc-blueprint 0.15.0
 
-Blueprint builds with and embeds Roc `nightly-2026-11-24-ff5e544`.
-The maintenance scripts and the manual's fetched compiler examples use the
-same nightly. The compiler now points at a `System` interpolated into a URL and
-suggests converting it with `.to_str()`.
+Use `Recipes.roc_release("0.1.0")` to lock and activate a numbered Roc
+compiler release. Blueprint keeps the full archive, including the compiler's
+sibling macOS linker inputs. The recipe supports Linux on x86-64 and ARM64,
+macOS on Intel and Apple Silicon, and Windows on x86-64.
+
+Blueprint embeds Roc `nightly-2026-11-30-67e986d`.
 
 == Upgrade
 

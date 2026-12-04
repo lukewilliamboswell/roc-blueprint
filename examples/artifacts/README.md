@@ -63,7 +63,7 @@ back to its current working-tree bytes.
   There is no cross-step artifact-name cache, automatic update, or rollback.
 
 The workflow suite (`scripts/test_workflows.roc`) runs a **temporary copy** of
-this complete example, substituting only its local platform location and the
-package and Roc overlay revisions the fixtures pin. It checks real
-build/workflow bytes and immutable authority; checked-in example files and
-repository pins are never updated by that smoke.
+this complete example. It adjusts the local platform path and uses the
+fixture's pinned Nix package source. The example's declared Roc overlay,
+compiler and bundles must already match the fixture. The suite checks the
+built bytes, workflow order and locked authority without editing the example.
