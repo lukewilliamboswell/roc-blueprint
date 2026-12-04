@@ -6,7 +6,7 @@ config = [
 	Name("artifacts"),
 	Systems(["x86_64-linux"]),
 	Packages("nix", From(NixPackages("github:NixOS/nixpkgs/nixos-unstable"))),
-	Input("roc", "github:roc-lang/roc-overlay/1302f9d1a99237c7fe0f4edff0660be5c3a5b368"),
+	Input("roc", "github:roc-lang/roc-overlay/0d7d06b930d18c3cc229078bafc8fa056f821072"),
 	# The scripts are Roc programs. A build has no network, so the bundles
 	# they name are locked here: basic-cli, and http, which basic-cli needs.
 	Environment(
