@@ -1013,8 +1013,8 @@ fetch_programs! = |steps| {
 source_is_embedded_compiler : Str, Str -> Bool
 source_is_embedded_compiler = |sha256, system| Bootstrap.compiler(compiler_version.trim(), system).map_ok(|program| program.sha256 == sha256) ?? False
 
-expect source_is_embedded_compiler("e44074b96c0940f468c4cbf26622410aedf80b5c2e265f44b6e1f10c93360078", "x86_64-linux")
-expect !source_is_embedded_compiler("e44074b96c0940f468c4cbf26622410aedf80b5c2e265f44b6e1f10c93360078", "aarch64-darwin")
+expect source_is_embedded_compiler("ff7f389c0875ad9bea66547f98036c2953f980f67e5ec0d456184a8d1cdfad28", "x86_64-linux")
+expect !source_is_embedded_compiler("ff7f389c0875ad9bea66547f98036c2953f980f67e5ec0d456184a8d1cdfad28", "aarch64-darwin")
 expect !source_is_embedded_compiler("different bytes", "x86_64-linux")
 
 ## One consumer-owned executor for standalone requests and workflow steps.
