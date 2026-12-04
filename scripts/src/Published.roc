@@ -38,7 +38,7 @@ Published := [].{
 				"config = [",
 				"	Name(\"my-project\"),",
 				"	Environment(\"dev\", [",
-				"		Programs([Fetch(\"roc-stable\", Recipes.roc_nightly(\"nightly-2026-11-25-d5a4f1e\"))]),",
+				"		Programs([Fetch(\"roc-stable\", Recipes.roc_nightly(\"nightly-2026-11-30-67e986d\"))]),",
 				"		Expect([\"git\"]),",
 				"	]),",
 				"	Shell(\"default\", [Use(\"dev\")]),",

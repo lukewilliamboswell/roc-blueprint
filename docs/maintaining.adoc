@@ -86,8 +86,9 @@ The required checks are listed under
 <<repository-settings-the-workflows-rely-on>>. Keep their names aligned with
 the workflows when changing CI.
 
-The product and maintenance scripts use basic-cli 0.28.1 and
-`nightly-2026-11-25-d5a4f1e`; fuzz targets use roc-fuzz 0.7.0.
+The product and maintenance scripts use basic-cli 0.28.1. The product
+compiler is `nightly-2026-11-30-67e986d`, and the maintenance compiler is
+`nightly-2026-11-25-d5a4f1e`. Fuzz targets use roc-fuzz 0.7.0.
 
 The complete suite requires x86_64 Linux and a running Nix daemon; the
 development shell supplies the rest. `zig build` builds the platform host for
