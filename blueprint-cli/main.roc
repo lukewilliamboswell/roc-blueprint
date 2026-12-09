@@ -292,9 +292,11 @@ main! : List(OsStr) => Try({}, [Exit(I32)])
 main! = |raw_args| {
 	# These inspectors must parse before project paths, configuration, host or
 	# compiler overrides are observed. LockShow selects only its lock path;
-	# StoreVerify reads only the store.
+	# StoreVerify reads only the store; `-V`/`--version` prints the binary's
+	# own version without touching Blueprint.roc or running Roc.
 	independent_query = match raw_args {
 		[first, ..] => ["compiler-version", "lock", "store"].any(|name| first.to_bytes() == name.to_utf8())
+			or (raw_args.len() == 1 and ["-V", "--version"].any(|flag| first.to_bytes() == flag.to_utf8()))
 		_ => False
 	}
 	context = if (independent_query) Err(NoBlueprint) else context!()
@@ -455,12 +457,64 @@ check! = |loaded, ctx| {
 	Stdout.line!("Blueprint.roc is valid")
 }
 
+## If `Blueprint.roc` references a published `roc-blueprint` platform release
+## URL, return its release tag. Local paths and other URLs return
+## `Err(NotReleasePlatform)`.
+declared_platform_release : Str -> Try(Str, [NotReleasePlatform])
+declared_platform_release = |source| {
+	header = source.split_on("\n}\n").first() ?? source
+	prefix = "https://github.com/lukewilliamboswell/roc-blueprint/releases/download/"
+	for line in header.split_on("\n") {
+		trimmed = line.trim()
+		if !trimmed.starts_with("#") and trimmed.contains("platform \"${prefix}") {
+			match trimmed.split_on("platform \"${prefix}") {
+				[_, rest, ..] => {
+					tag = rest.split_on("/").first() ?? ""
+					if !tag.is_empty() and !tag.contains("\"") {
+						return Ok(tag)
+					}
+				}
+				_ => {}
+			}
+		}
+	}
+	Err(NotReleasePlatform)
+}
+
+## Actionable warning when `Blueprint.roc` names a different published
+## `roc-blueprint` release than this `blueprint` binary.
+platform_mismatch_warning : Str, Str -> Str
+platform_mismatch_warning = |source, binary_version|
+	match declared_platform_release(source) {
+		Ok(declared) if declared != binary_version and declared != "0.0.1-dry-run" =>
+			"blueprint: warning: Blueprint.roc uses roc-blueprint platform ${declared}, but this blueprint binary is ${binary_version}; switch with `blueprint-install --use ${declared}` (or `--version ${declared}`), or update the platform URL in Blueprint.roc"
+		_ => ""
+	}
+
+expect declared_platform_release("app [config] { pf: platform \"https://github.com/lukewilliamboswell/roc-blueprint/releases/download/0.13.0/DBtzmMfr.tar.zst\" }\n") == Ok("0.13.0")
+expect declared_platform_release("app [config] {\n\tpf: platform \"https://github.com/lukewilliamboswell/roc-blueprint/releases/download/0.14.1/G2ve.tar.zst\",\n}\n") == Ok("0.14.1")
+expect declared_platform_release("app [config] { pf: platform \"../../blueprint-platform/main.roc\" }\n") == Err(NotReleasePlatform)
+expect declared_platform_release("# platform \"https://github.com/lukewilliamboswell/roc-blueprint/releases/download/0.13.0/DBtz.tar.zst\"\napp [config] { pf: platform \"../../blueprint-platform/main.roc\" }\n") == Err(NotReleasePlatform)
+expect platform_mismatch_warning("app [config] { pf: platform \"https://github.com/lukewilliamboswell/roc-blueprint/releases/download/0.13.0/DBtz.tar.zst\" }\n", "0.14.1").contains("Blueprint.roc uses roc-blueprint platform 0.13.0, but this blueprint binary is 0.14.1")
+expect platform_mismatch_warning("app [config] { pf: platform \"https://github.com/lukewilliamboswell/roc-blueprint/releases/download/0.14.1/G2ve.tar.zst\" }\n", "0.14.1") == ""
+expect platform_mismatch_warning("app [config] { pf: platform \"https://github.com/lukewilliamboswell/roc-blueprint/releases/download/0.0.1-dry-run/Abc.tar.zst\" }\n", "0.15.0-rc.2") == ""
+
 ## Compile and run Blueprint.roc, then parse the Spec it prints.
 evaluate! : Context => Try({ spec : Spec, ctx : Context }, _)
 evaluate! = |ctx| {
 	root = ctx.layout.project_root
-	if !(path("${root}/Blueprint.roc").exists!() ?? False) {
+	blueprint_file = path("${root}/Blueprint.roc")
+	if !(blueprint_file.exists!() ?? False) {
 		return Err(NoBlueprint)
+	}
+	match blueprint_file.read_utf8!() {
+		Ok(source) => {
+			warning = platform_mismatch_warning(source, version)
+			if !warning.is_empty() {
+				_ = Stderr.line!(warning)
+			}
+		}
+		Err(_) => {}
 	}
 	check_host!()?
 	compiler = roc!(ctx)?
