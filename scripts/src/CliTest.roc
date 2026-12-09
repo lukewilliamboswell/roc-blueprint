@@ -206,8 +206,11 @@ cases! = |bench| {
 	# `--version` and `-V` print the binary's version without reading Blueprint.roc
 	# or invoking Roc.
 	settings!(test, work, CliTest.valid)?
-	evaluated!(test, work, ["--version"], "", [])?
-	evaluated!(test, work, ["-V"], "", [])?
+	for flag in ["--version", "-V"] {
+		CliHarness.forget!("${work}/roc-calls")?
+		CliHarness.check!(CliHarness.is_version(invoke!(test, work, [flag], 0, [])?), "${flag} did not print a version")?
+		CliHarness.same_calls!(CliHarness.calls!("${work}/roc-calls")?, [], "${flag} invoked the compiler")?
+	}
 	evaluated!(test, work, ["--help"], "argument-test", [["--no-cache", "Blueprint.roc"]])?
 	evaluated!(test, work, ["run", "--help"], "echo-args", [["--no-cache", "Blueprint.roc"]])?
 	evaluated!(test, work, ["shell", "--help"], "ci", [["--no-cache", "Blueprint.roc"]])?

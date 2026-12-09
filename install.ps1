@@ -218,6 +218,18 @@ function Download-File([string]$Url, [string]$Destination) {
     Fail "too many redirects downloading $Url"
 }
 
+function Get-FileSha256([string]$PathToHash) {
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    $stream = [System.IO.File]::OpenRead($PathToHash)
+    try {
+        $hashBytes = $sha.ComputeHash($stream)
+        return ([System.BitConverter]::ToString($hashBytes).Replace('-', '').ToLowerInvariant())
+    } finally {
+        $stream.Dispose()
+        $sha.Dispose()
+    }
+}
+
 function Lookup-Checksum([string]$SumsPath, [string]$AssetName) {
     foreach ($rawLine in [System.IO.File]::ReadAllLines($SumsPath)) {
         $line = $rawLine.TrimEnd("`r")
@@ -556,7 +568,7 @@ try {
         Write-Output "Downloading $assetName..."
         Download-File $assetUrl $stagedBin
 
-        $actualSha = (Get-FileHash -LiteralPath $stagedBin -Algorithm SHA256).Hash.ToLowerInvariant()
+        $actualSha = Get-FileSha256 $stagedBin
         if ($actualSha -ne $expectedSha) {
             Fail "SHA-256 mismatch for ${assetName}: expected $expectedSha, got $actualSha (active version left unchanged)"
         }

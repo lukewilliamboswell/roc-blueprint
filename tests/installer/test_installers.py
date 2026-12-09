@@ -34,6 +34,9 @@ def host_system() -> str:
 
 
 def start_server(routes: dict[str, bytes], latest_tag: str) -> tuple[socketserver.TCPServer, int]:
+    all_routes = dict(routes)
+    all_routes.setdefault(f"/releases/tag/{latest_tag}", b"ok\n")
+
     class Handler(http.server.BaseHTTPRequestHandler):
         def do_GET(self) -> None:
             if self.path == "/releases/latest":
@@ -41,7 +44,7 @@ def start_server(routes: dict[str, bytes], latest_tag: str) -> tuple[socketserve
                 self.send_header("Location", f"/releases/tag/{latest_tag}")
                 self.end_headers()
                 return
-            data = routes.get(self.path)
+            data = all_routes.get(self.path)
             if data is not None:
                 self.send_response(200)
                 self.send_header("Content-Length", str(len(data)))

@@ -869,9 +869,13 @@ Project :: [].{
 			source = project.build_sources.find_first(|declared| declared.name == entry.source)
 				.map_err(|_| "unknown source of Roc package ${entry.name}: ${entry.source}")?
 			url = source.ref.drop_prefix("tarball+")
+			file = url.split_on("/").last() ?? ""
+			stem = file.drop_suffix(".tar.zst")
+			parts = stem.split_on("-")
 			# The name is the hash of the bundle's bytes, which is what makes
-			# a download of it checkable.
-			if !valid_name(entry.name) or !source.ref.starts_with("tarball+https://") or !url.ends_with("/${entry.name}.tar.zst") {
+			# a download of it checkable. A release asset may carry a
+			# `-`-separated prefix before the hash, such as `signals-<hash>.tar.zst`.
+			if !valid_name(entry.name) or !source.ref.starts_with("tarball+https://") or !file.ends_with(".tar.zst") or !parts.all(valid_name) or parts.last() != Ok(entry.name) {
 				return Err("Roc package ${entry.name} is not a bundle that can be downloaded: ${source.ref}")
 			}
 			$bundles = $bundles.append({ name: entry.name, url })
@@ -1870,10 +1874,18 @@ expect {
 # An environment that declares nothing needs nothing, from anyone.
 expect Project.validate(fetching).map_ok(|project| Project.environment_use(project, "dev", "x86_64-linux")) == Ok(Ok({ tools: [], programs: [], unavailable: [], expects: [], bundles: [] }))
 
-# A Roc package is downloaded over HTTPS from a file of its own name, or the
-# environment cannot be planned at all.
+# A Roc package is downloaded over HTTPS from a file ending in its hash
+# (optionally with a `-`-separated prefix), or the environment cannot be planned.
 expect
-	["tarball+http://example.test/abc.tar.zst", "tarball+https://example.test/other.tar.zst", "https://example.test/abc.tar.zst", "github:example/abc.tar.zst"].all(
+	["tarball+https://example.test/abc.tar.zst", "tarball+https://example.test/signals-abc.tar.zst", "tarball+https://example.test/roc-blueprint-core-abc.tar.zst"].all(
+		|ref|
+			match Project.validate({ ..fetching, requires_: ["programs", "roc-packages", "sources"], build_sources: [{ name: "roc-abc", ref }], roc_packages: [{ environment: "base", name: "abc", source: "roc-abc" }] }) {
+				Ok(project) => Project.environment_use(project, "dev", "x86_64-linux") == Ok({ tools: [], programs: [], unavailable: [], expects: [], bundles: [{ name: "abc", url: ref.drop_prefix("tarball+") }] })
+				Err(_) => False
+			},
+	)
+expect
+	["tarball+http://example.test/abc.tar.zst", "tarball+https://example.test/other.tar.zst", "tarball+https://example.test/-abc.tar.zst", "tarball+https://example.test/signals--abc.tar.zst", "https://example.test/abc.tar.zst", "github:example/abc.tar.zst"].all(
 		|ref|
 			match Project.validate({ ..fetching, requires_: ["programs", "roc-packages", "sources"], build_sources: [{ name: "roc-abc", ref }], roc_packages: [{ environment: "base", name: "abc", source: "roc-abc" }] }) {
 				Ok(project) => Project.environment_use(project, "dev", "x86_64-linux") == Err("Roc package abc is not a bundle that can be downloaded: ${ref}")
