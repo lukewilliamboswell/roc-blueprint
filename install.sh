@@ -95,13 +95,13 @@ validate_url() {
 }
 
 curl_fetch() {
-	url="$1"
-	dest="$2"
-	validate_url "$url"
-	if is_loopback_http "$url"; then
-		curl -sSfL --retry 3 --output "$dest" "$url"
+	cf_url="$1"
+	cf_dest="$2"
+	validate_url "$cf_url"
+	if is_loopback_http "$cf_url"; then
+		curl -sSfL --retry 3 --output "$cf_dest" "$cf_url"
 	else
-		curl --proto '=https' --tlsv1.2 --proto-redir '=https' -sSfL --retry 3 --output "$dest" "$url"
+		curl --proto '=https' --tlsv1.2 --proto-redir '=https' -sSfL --retry 3 --output "$cf_dest" "$cf_url"
 	fi
 }
 
@@ -217,35 +217,36 @@ activate_version() {
 }
 
 persist_installer() {
-	version="$1"
-	dest="$INSTALL_DIR/install.sh"
+	pi_version="$1"
+	pi_dest="$INSTALL_DIR/install.sh"
 	mkdir -p "$INSTALL_DIR"
-	saved=""
+	pi_saved=""
 	if [ -n "${0:-}" ] && [ -f "$0" ]; then
-		src_real="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
-		dest_real="$(cd "$INSTALL_DIR" && pwd)/install.sh"
-		if [ "$src_real" = "$dest_real" ]; then
-			saved="yes"
+		pi_src_real="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
+		pi_dest_real="$(cd "$INSTALL_DIR" && pwd)/install.sh"
+		if [ "$pi_src_real" = "$pi_dest_real" ]; then
+			pi_saved="yes"
 		else
-			cp "$0" "$INSTALL_DIR/.install.sh.tmp.$$"
-			chmod 755 "$INSTALL_DIR/.install.sh.tmp.$$"
-			mv -f "$INSTALL_DIR/.install.sh.tmp.$$" "$dest"
-			saved="yes"
+			pi_tmp="$INSTALL_DIR/.install.sh.tmp.$$"
+			cp "$0" "$pi_tmp"
+			chmod 755 "$pi_tmp"
+			mv -f "$pi_tmp" "$pi_dest"
+			pi_saved="yes"
 		fi
 	fi
-	if [ -z "$saved" ]; then
-		release_script="${RELEASES_URL%/}/download/$version/install.sh"
-		tmp_script="$INSTALL_DIR/.install.sh.tmp.$$"
-		if curl_fetch "$release_script" "$tmp_script" 2>/dev/null || curl_fetch "$SITE_INSTALLER_URL" "$tmp_script" 2>/dev/null; then
-			chmod 755 "$tmp_script"
-			mv -f "$tmp_script" "$dest"
-			saved="yes"
+	if [ -z "$pi_saved" ]; then
+		pi_release_script="${RELEASES_URL%/}/download/$pi_version/install.sh"
+		pi_tmp="$INSTALL_DIR/.install.sh.tmp.$$"
+		if curl_fetch "$pi_release_script" "$pi_tmp" 2>/dev/null || curl_fetch "$SITE_INSTALLER_URL" "$pi_tmp" 2>/dev/null; then
+			chmod 755 "$pi_tmp"
+			mv -f "$pi_tmp" "$pi_dest"
+			pi_saved="yes"
 		else
-			rm -f "$tmp_script"
+			rm -f "$pi_tmp"
 		fi
 	fi
-	if [ -n "$saved" ]; then
-		atomic_symlink "$dest" "$BIN_DIR/blueprint-install"
+	if [ -n "$pi_saved" ]; then
+		atomic_symlink "$pi_dest" "$BIN_DIR/blueprint-install"
 	fi
 }
 

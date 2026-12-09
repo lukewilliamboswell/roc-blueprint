@@ -463,7 +463,7 @@ cases! = |bench, idle| {
 	CliHarness.check!(Path.read_utf8!(Path.utf8("${test.store}/v1/trees/sha256/${zip_sha}.zip/pkg/beside.txt"))? == "kept whole\n", "Zip archive was not kept whole")?
 	CliHarness.check!(CliHarness.stat!("%a", zip_file)? == "555", "Zip program is writable or not executable")?
 	verified_zip = invoke!(test, refusing, zipped, ["store", "verify"], 0, [])?
-	CliHarness.contains!(verified_zip.stdout, "${zip_sha}.zip: intact", "store verify on Zip tree")?
+	CliHarness.contains!(verified_zip.stdout, "intact ${test.store}/v1/trees/sha256/${zip_sha}.zip", "store verify on Zip tree")?
 	without_nix!(zipped)?
 	no_run_left!(zipped)?
 
