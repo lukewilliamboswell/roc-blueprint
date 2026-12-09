@@ -193,20 +193,28 @@ cases! = |bench, idle| {
 	Path.copy!(Path.utf8("${bench.work}/stub-tool"), Path.utf8("${packed}/good/pkg/roc-stable"))?
 	Path.write_utf8!(Path.utf8("${packed}/good/pkg/beside.txt"), "kept whole\n")?
 	CliHarness.tool!(["tar", "-czf", "${packed}/roc.tar.gz", "-C", "${packed}/good", "pkg"])?
+	_ = Process.succeed!(Process.command("zip", ["-q", "-r", "${packed}/roc.zip", "pkg"], "${packed}/good"))?
 	Path.create_all!(Path.utf8("${packed}/evil/pkg"))?
 	Path.copy!(Path.utf8("${bench.work}/stub-tool"), Path.utf8("${packed}/evil/pkg/roc-stable"))?
 	CliHarness.tool!(["ln", "-s", "--", "../../outside", "${packed}/evil/pkg/escape"])?
 	CliHarness.tool!(["tar", "-czf", "${packed}/evil.tar.gz", "-C", "${packed}/evil", "pkg"])?
+	_ = Process.succeed!(Process.command("zip", ["-q", "-r", "-y", "${packed}/evil.zip", "pkg"], "${packed}/evil"))?
 	archive = Path.read_bytes!(Path.utf8("${packed}/roc.tar.gz"))?
+	zip_archive = Path.read_bytes!(Path.utf8("${packed}/roc.zip"))?
 	evil = Path.read_bytes!(Path.utf8("${packed}/evil.tar.gz"))?
+	evil_zip = Path.read_bytes!(Path.utf8("${packed}/evil.zip"))?
 	page = "<html>Not the release you asked for</html>\n".to_utf8()
 	roc_url = idle.url("releases/1.0/roc.tar.gz")
+	zip_url = idle.url("releases/1.0/roc.zip")
+	evil_zip_url = idle.url("releases/1.0/evil.zip")
 	tool_url = idle.url("releases/1.0/tool")
 	server = idle
 		.with_route("releases/1.0/roc.tar.gz", archive)
+		.with_route("releases/1.0/roc.zip", zip_archive)
 		.with_route("releases/1.0/tool", stub)
 		.with_route("mirror/roc.tar.gz", archive)
 		.with_route("releases/1.0/evil.tar.gz", evil)
+		.with_route("releases/1.0/evil.zip", evil_zip)
 		.with_route("replaced/roc.tar.gz", page)
 		.with_redirect("moved/roc.tar.gz", "/releases/1.0/roc.tar.gz")
 		.with_redirect("away/roc.tar.gz", "http://example.invalid/roc.tar.gz")
@@ -436,6 +444,49 @@ cases! = |bench, idle| {
 	CliHarness.check!(kept!(test)?.trees.keep_if(|name| name.ends_with(".tar.gz")) == [] and !CliHarness.present!("${test.store}/v1/trees/outside") and !CliHarness.present!("${test.store}/v1/outside"), "an archive that links out of its tree was unpacked")?
 	CliHarness.same_calls!(CliHarness.calls!("${linked}/roc-stable-calls")?, [], "a task ran from a refused archive")?
 	Script.pass!("an archive with a link out of its tree is refused before anything is unpacked")?
+
+	# A Zip archive unpacks on Linux even when `tar` is GNU tar, using
+	# `bsdtar` or `unzip`; a Zip with a link out of its tree is refused before
+	# unpacking; and lacking both tools fails clearly before reaching GNU tar.
+	zip_sha = Integrity.digest(zip_archive)
+	zip_file = "${test.store}/v1/trees/sha256/${zip_sha}.zip/pkg/roc-stable"
+	zip_settings = |url| [
+		"Name(\"zip-test\"),",
+		"Environment(\"dev\", [Programs([Fetch(\"roc-stable\", |_| Archive(\"${url}\", Zip, \"pkg/roc-stable\"))])]),",
+		"Task(\"say\", [Use(\"dev\"), Run([\"roc-stable\", \"zipped\"])]),",
+	]
+	empty_store!(test)?
+	zipped = project!(test, "zipped", zip_settings(zip_url))?
+	lock!(test, server, zipped, [{ url: zip_url, bytes: zip_archive }])?
+	ran_zip = invoke!(test, server, zipped, ["run", "say"], 0, [])?
+	CliHarness.check!(ran_zip.stdout == "exe: ${zip_file}\nstub roc-stable: zipped\n", "Zip program did not run from the store:\n${ran_zip.stdout}${ran_zip.stderr}")?
+	CliHarness.check!(Path.read_utf8!(Path.utf8("${test.store}/v1/trees/sha256/${zip_sha}.zip/pkg/beside.txt"))? == "kept whole\n", "Zip archive was not kept whole")?
+	CliHarness.check!(CliHarness.stat!("%a", zip_file)? == "555", "Zip program is writable or not executable")?
+	verified_zip = invoke!(test, refusing, zipped, ["store", "verify"], 0, [])?
+	CliHarness.contains!(verified_zip.stdout, "${zip_sha}.zip: intact", "store verify on Zip tree")?
+	without_nix!(zipped)?
+	no_run_left!(zipped)?
+
+	empty_store!(test)?
+	evil_zipped = project!(test, "evil-zipped", zip_settings(evil_zip_url))?
+	lock!(test, server, evil_zipped, [{ url: evil_zip_url, bytes: evil_zip }])?
+	escaping_zip = invoke!(test, server, evil_zipped, ["run", "say"], 1, [])?
+	CliHarness.contains!(escaping_zip.stderr, "the archive for roc-stable is not unpacked: it holds the link pkg/escape to ../../outside, outside the directory it is unpacked in", "Zip archive with escaping symlink")?
+	CliHarness.check!(kept!(test)?.trees.keep_if(|name| name.ends_with(".zip")) == [], "an escaping Zip archive was unpacked")?
+
+	# Without bsdtar or unzip on PATH (and with GNU tar), report clearly.
+	empty_store!(test)?
+	no_zip_bin = "${bench.work}/no-zip-bin"
+	Path.create_all!(Path.utf8(no_zip_bin))?
+	for tool in ["tar", "ln", "chmod"] {
+		match Process.holding!(Process.search_path!(), tool) {
+			[dir, ..] => CliHarness.tool!(["ln", "-s", "${dir}/${tool}", "${no_zip_bin}/${tool}"])?
+			[] => {}
+		}
+	}
+	missing_zip = invoke!(test, server, zipped, ["run", "say"], 1, [("PATH", "${bench.bin}:${no_zip_bin}")])?
+	CliHarness.contains!(missing_zip.stderr, "cannot unpack Zip archive for roc-stable: `tar` is not bsdtar, and neither `bsdtar` nor `unzip` is on PATH", "Zip without bsdtar or unzip")?
+	Script.pass!("Zip archives unpack on Linux with unzip, refuse escaping symlinks, verify intact, and report clearly when neither bsdtar nor unzip is on PATH")?
 
 	# Parity: the same task with one Nix tool added to its environment prints
 	# the same, from the same file in the store. Only then does Nix start, with

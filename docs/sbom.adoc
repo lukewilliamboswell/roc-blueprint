@@ -59,7 +59,7 @@ SBOM. Blueprint does not write VEX documents.
 [#use-the-released-standalone-tool]
 == Install the standalone SBOM tool
 
-Use the native `blueprint-sbom-<system>` binary from a pinned Blueprint release
+Use the native `blueprint-sbom-<system>-<version>` binary (with `.exe` on Windows) from a pinned Blueprint release
 that contains the behavior documented here. This chapter describes the current
 repository revision; an earlier published tool may have different defaults or
 lack these checks. Use a matching producer and checker version.
@@ -69,7 +69,7 @@ of downloading an older release:
 
 [source,console]
 ----
-nix develop -c roc build scripts/sbom.roc --output=./blueprint-sbom-x86_64-linux
+nix develop -c roc build scripts/sbom.roc --output=./blueprint-sbom
 ----
 
 A released native binary needs no Roc compiler or Nix. Download the binary and `blueprint.sha256`
@@ -78,20 +78,21 @@ For x86_64 Linux, replace `<version>` with the release tag:
 
 [source,console]
 ----
-curl -fsSLO https://github.com/lukewilliamboswell/roc-blueprint/releases/download/<version>/blueprint-sbom-x86_64-linux
+curl -fsSLO https://github.com/lukewilliamboswell/roc-blueprint/releases/download/<version>/blueprint-sbom-x86_64-linux-<version>
 curl -fsSLO https://github.com/lukewilliamboswell/roc-blueprint/releases/download/<version>/blueprint.sha256
 sha256sum --ignore-missing -c blueprint.sha256
-chmod +x blueprint-sbom-x86_64-linux
+chmod +x blueprint-sbom-x86_64-linux-<version>
 ----
 
-Confirm that the checksum output includes `blueprint-sbom-x86_64-linux: OK`.
+Confirm that the checksum output includes `blueprint-sbom-x86_64-linux-<version>: OK`.
 Pin the release and a reviewed digest in automation. A checksum downloaded
 with a binary checks their consistency; establish trust in the release through
 your normal publisher verification, such as its attestation.
 
-Other binaries are `blueprint-sbom-aarch64-linux`,
-`blueprint-sbom-aarch64-darwin` and `blueprint-sbom-x86_64-windows.exe`.
-The commands below use `./blueprint-sbom-x86_64-linux`; substitute your binary.
+Other binaries are `blueprint-sbom-aarch64-linux-<version>`,
+`blueprint-sbom-aarch64-darwin-<version>`, `blueprint-sbom-x86_64-darwin-<version>` and
+`blueprint-sbom-x86_64-windows-<version>.exe`.
+The commands below use `./blueprint-sbom-x86_64-linux-<version>`; substitute your binary.
 The tool ignores any `Blueprint.roc` in its working directory. It reads only
 the explicit input files, without resolving packages or executing a provider.
 
@@ -196,7 +197,7 @@ its pin-derived facts directly from the Lock; see
   the inventory. It runs nothing and downloads nothing.
 [source,console]
 ----
-./blueprint-sbom-x86_64-linux inspect sbom/Spec sbom/Lock \
+./blueprint-sbom-x86_64-linux-<version> inspect sbom/Spec sbom/Lock \
   sbom/composition.json x86_64-linux sbom/inventory.json
 ----
 If input accounting fails, the diagnostic lists the actual IDs under
@@ -227,7 +228,7 @@ refusals name the rule that failed.
   overwrites an existing file.
 [source,console]
 ----
-./blueprint-sbom-x86_64-linux bind sbom/inventory.json \
+./blueprint-sbom-x86_64-linux-<version> bind sbom/inventory.json \
   sbom/subject.json sbom/context.json dist/my-app
 ----
 
@@ -236,7 +237,7 @@ refusals name the rule that failed.
   bytes, format rules, shared component graph and agreement with your inventory:
 [source,console]
 ----
-./blueprint-sbom-x86_64-linux check \
+./blueprint-sbom-x86_64-linux-<version> check \
   --manifest dist/my-app.sbom-manifest.json \
   --inventory sbom/inventory.json --artifacts dist
 ----
@@ -262,7 +263,7 @@ from that directory:
 
 [source,console]
 ----
-./blueprint-sbom-x86_64-linux check \
+./blueprint-sbom-x86_64-linux-<version> check \
   --manifest my-app.sbom-manifest.json --artifacts .
 ----
 
@@ -325,7 +326,7 @@ claim explicitly:
 
 [source,console]
 ----
-./blueprint-sbom-x86_64-linux check \
+./blueprint-sbom-x86_64-linux-<version> check \
   --manifest old-app.sbom-manifest.json --listed-only --artifacts .
 ----
 
@@ -868,7 +869,7 @@ executed from the archive, and no Blueprint project or Nix is needed.
 [source,console]
 ----
 roc bundle main.roc --output-dir dist
-./blueprint-sbom-x86_64-linux members dist/<hash>.tar.zst sbom/members.json
+./blueprint-sbom-x86_64-linux-<version> members dist/<hash>.tar.zst sbom/members.json
 ----
 
 The listing names the archive, its SHA-256 and each member's name, size and
@@ -888,7 +889,7 @@ Pass it to `inspect` with `--members`, for a `source` target:
 
 [source,console]
 ----
-./blueprint-sbom-x86_64-linux inspect sbom/Spec sbom/Lock sbom/composition.json source sbom/inventory.json --members sbom/members.json
+./blueprint-sbom-x86_64-linux-<version> inspect sbom/Spec sbom/Lock sbom/composition.json source sbom/inventory.json --members sbom/members.json
 ----
 
 `inspect` then refuses a composition that does not account for every member.

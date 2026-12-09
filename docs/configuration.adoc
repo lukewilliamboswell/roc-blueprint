@@ -48,7 +48,7 @@ complete file with the current URL.
 | A flake input the Nix resolver fetches: an overlay when an environment lists it in `Overlays`, otherwise a plain input for `Raw` data. It is not a tool source.
 
 | `Resolver(Str, List(InputName))`
-| Assigns sources, inputs and overlays that are not package sources to a provider. `Input`, `Overlay` and `Source` declarations, and the Roc bundle sources `RocPackages` adds (each named `roc-<bundle file name without .tar.zst>`, see <<roc-packages>>), belong to Nix without one; write `Resolver` only to assign one of them to another provider. Package sources already identify their provider; core `SourceFile` needs no resolver.
+| Assigns sources, inputs and overlays that are not package sources to a provider. `Input`, `Overlay` and `Source` declarations, and the Roc bundle sources `RocPackages` adds (each named `roc-<hash>`, see <<roc-packages>>), belong to Nix without one; write `Resolver` only to assign one of them to another provider. Package sources already identify their provider; core `SourceFile` needs no resolver.
 
 | `Executor(InputName, ExecutorProvider)`
 | Named build executor that builds select with `Execute`. `Nix(source)` builds with Nix, taking its bootstrap package set from the declared `Packages` source `source`. `Adapter(provider, source)` names another provider's executor; `source` is its bootstrap package source, or `""` when it needs none. `blueprint check` asks the provider to validate each executor and refuses a Nix executor with an empty bootstrap source.
@@ -164,7 +164,7 @@ module is the platform's; import it with `import pf.Recipes`.
 | The program is that one file. It is made executable.
 
 | `Archive(url, format, member)`
-| An archive in the format `TarGz`, `TarXz` or `Zip`, with the program at the path `member` inside it. The archive is unpacked whole, and the command is a link to the program where it lies, so it finds what the archive put beside it.
+| An archive in the format `TarGz`, `TarXz` or `Zip`, with the program at the path `member` inside it. The archive is unpacked whole, and the command is a link to the program where it lies, so it finds what the archive put beside it. `Zip` archives unpack with `tar` where it is `bsdtar` (macOS and Windows), and otherwise with `bsdtar` or `unzip` on `PATH`.
 
 | `Mirrored(download, urls)`
 | A `File` or an `Archive` with alternate URLs for the same bytes, tried in order after its own. `Blueprint.lock` holds one digest for all of them, so an alternate need not be trusted.
@@ -557,8 +557,9 @@ Environment("scripts", [
 Task("release", [Use("scripts"), Run(["scripts/release.roc"])]),
 ----
 
-Each URL must be `https://` and end in `<hash>.tar.zst`. The hash is that of
-the bundle's bytes, so the URL itself says what the download must be.
+Each URL must be `https://` and end in `<hash>.tar.zst`, optionally with a
+`-`-separated prefix such as `signals-<hash>.tar.zst`. The hash is that of the
+bundle's bytes, so the URL itself says what the download must be.
 
 *List every bundle, including dependencies of dependencies.* basic-cli above
 depends on `http`, so both are listed. `roc deps <file>` prints the URLs a

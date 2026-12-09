@@ -260,6 +260,7 @@
                   pkgs.coreutils
                   pkgs.gnutar
                   pkgs.gzip
+                  pkgs.unzip
                 ]}
               runHook postInstall
             '';

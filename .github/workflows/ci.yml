@@ -272,6 +272,15 @@ jobs:
         with:
           binary: dist/blueprint-sbom-${{ matrix.system }}${{ runner.os == 'Windows' && '.exe' || '' }}
 
+      - name: Test the user-level installer on Unix
+        if: runner.os != 'Windows'
+        run: python3 tests/installer/test_installers.py
+
+      - name: Test the user-level installer on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: python tests/installer/test_installers.py
+
   mixed-producer:
     permissions:
       contents: read

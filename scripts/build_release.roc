@@ -11,21 +11,26 @@ import cli.Stderr
 import src/Release
 
 ## Cross-build the blueprint CLI for x86_64 Linux, arm64 Linux, Apple
-## Silicon macOS and x86_64 Windows into `dist/blueprint-<system>`, the
-## standalone SBOM tool into `dist/blueprint-sbom-<system>`, with the
-## SHA-256 sums of both in `dist/blueprint.sha256`, and the smoke-test
-## program for each system as `dist/smoke-<system>`. Run from the repository
-## root on x86_64 Linux, after `scripts/link_inputs.roc fetch`. Needs Nix and
-## Zig; the compiler is the flake's `roc-cross` package.
+## Silicon macOS, Intel macOS and x86_64 Windows into
+## `dist/blueprint-<system>[-<version>][.exe]`, the standalone SBOM tool into
+## `dist/blueprint-sbom-<system>[-<version>][.exe]`, with the SHA-256 sums of
+## both in `dist/blueprint.sha256`, and the smoke-test program for each system
+## as `dist/smoke-<system>[.exe]`. Run from the repository root on x86_64 Linux,
+## after `scripts/link_inputs.roc fetch`. Needs Nix and Zig; the compiler is
+## the flake's `roc-cross` package.
 ##
-##   scripts/build_release.roc
+##   scripts/build_release.roc [VERSION]
 main! : List(OsStr) => Try({}, [Exit(I32)])
 main! = |args| {
-	if !args.is_empty() {
-		_ = Stderr.line!("usage: scripts/build_release.roc")
-		return Err(Exit(2))
+	version = match args.map(OsStr.display) {
+		[] => ""
+		[tag] => tag
+		_ => {
+			_ = Stderr.line!("usage: scripts/build_release.roc [VERSION]")
+			return Err(Exit(2))
+		}
 	}
-	match run!() {
+	match run!(version) {
 		Ok({}) => Ok({})
 		Err(ScriptFailed) => Err(Exit(1))
 		Err(other) => {
@@ -35,4 +40,4 @@ main! = |args| {
 	}
 }
 
-run! = || Release.run!(Path.to_str(Path.canonicalize!(Env.cwd!()?)?)?)
+run! = |version| Release.run!(Path.to_str(Path.canonicalize!(Env.cwd!()?)?)?, version)

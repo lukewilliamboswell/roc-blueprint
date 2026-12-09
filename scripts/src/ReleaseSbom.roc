@@ -61,12 +61,12 @@ ReleaseSbom := [].{
 		_ = reviewed_imports!(root)?
 		_ = review_cargo!(root, cargo)?
 		for released in Release.systems {
-			filename = Release.binary_name("blueprint", released.system)
+			filename = Release.versioned_binary_name("blueprint", released.system, version)
 			composition = binary_composition(version, commit, released.system, cargo)?
 			write!(root, Cli, filename, version, released.system, composition, created, commit, revision)?
 		}
 		for released in Release.systems {
-			filename = Release.binary_name("blueprint-sbom", released.system)
+			filename = Release.versioned_binary_name("blueprint-sbom", released.system, version)
 			composition = tool_binary_composition(version, commit, released.system, cargo)
 			write!(root, Tool, filename, version, released.system, composition, created, commit, revision)?
 		}

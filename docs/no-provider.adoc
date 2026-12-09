@@ -220,8 +220,10 @@ whatever the project expects:
 | Used for
 
 | `tar`
-| Listing and unpacking an archive. A `Zip` unpacks only where `tar` is
-  bsdtar, as on macOS; GNU tar does not read a zip.
+| Listing and unpacking `.tar.gz` and `.tar.xz` archives, and `.zip` archives where `tar` is `bsdtar` (macOS and Windows).
+
+| `bsdtar` or `unzip`
+| Listing and unpacking `Zip` archives on Linux when `tar` is GNU tar.
 
 | `ln`
 | The symbolic links of a step's `bin` directory on Linux and macOS.
@@ -247,7 +249,7 @@ whatever the project expects:
 [#intel-macos]
 == Intel macOS
 
-The release includes `blueprint-x86_64-darwin`, built for the platform's
+The release includes `blueprint-x86_64-darwin-<version>`, built for the platform's
 `x64mac` target. Current nixpkgs no longer builds for Intel macOS, so a
 project's tasks run there without a provider: from fetched programs, expected
 tools and Roc packages. `Recipes.roc_nightly` selects the nightly's
@@ -261,7 +263,7 @@ sandboxed builds remain unavailable.
 
 == Windows
 
-The release includes `blueprint-x86_64-windows.exe` and the platform's
+The release includes `blueprint-x86_64-windows-<version>.exe` and the platform's
 `x64win` target. The `no-nix` CI job checks installing the embedded compiler, writing a
 lock, reporting requirements, and building and running a basic-cli program.
 

@@ -25,14 +25,19 @@ RocPackagesTest := [].{
 	## basic-cli depends on this; a project must list it too.
 	http = "https://github.com/roc-lang/http/releases/download/1.0.0/6ZUwqYhCS8PU9Mo6MF7oV82ET2o7KYb57CLKDq4cq4sS.tar.zst"
 
+	## A prefixed bundle name (roc-blueprint-core-<hash>.tar.zst): Blueprint
+	## must save it under `<hash>.tar.zst` before calling `roc unbundle`.
+	prefixed = "https://github.com/lukewilliamboswell/roc-blueprint/releases/download/0.14.1/roc-blueprint-core-DrVNWdAxrs7tHAAAhW8WzsaKLNVjYrwzN6NjU2p8MhWT.tar.zst"
+
 	## Exercise the fixture compiler available in the reviewed overlay pin.
 	roc_tag = FlakeLock.compiler_pin(roc_inputs) ?? ""
 
 	greeting = "Hello from locked packages"
 
-	## The directory Roc looks for: the bundle's file name without `.tar.zst`.
+	## The directory Roc looks for: the bundle's hash, after any `-`-separated
+	## prefix and without `.tar.zst`.
 	hash : Str -> Str
-	hash = |url| (url.split_on("/").last() ?? "").drop_suffix(".tar.zst")
+	hash = |url| ((url.split_on("/").last() ?? "").drop_suffix(".tar.zst")).split_on("-").last() ?? ""
 
 	## `to` as seen from the directory `from`; both absolute. Roc refuses an
 	## absolute platform path.
@@ -426,23 +431,32 @@ scenarios! = |context| {
 
 	# A project whose Roc packages only tasks use locks none of them: no
 	# build needs one from Nix, and a task downloads its own. The lock names
-	# no bundle, and the task still finds both in a cache of its own.
+	# no bundle, and the task still finds all three (including a prefixed
+	# archive name) in a cache of its own.
+	prefixed_hash = RocPackagesTest.hash(RocPackagesTest.prefixed)
+	tasks_hashes = hashes.append(prefixed_hash)
 	tasks_only = "${context.work}/tasks-only"
 	Path.create_all!(Path.utf8(tasks_only))?
 	Path.write_utf8!(
 		Path.utf8("${tasks_only}/Blueprint.roc"),
-		RocPackagesTest.blueprint_roc(RocPackagesTest.relative(tasks_only, "${context.root}/blueprint-platform/main.roc"), context.overlay, [RocPackagesTest.basic_cli, RocPackagesTest.http], TasksOnly),
+		RocPackagesTest.blueprint_roc(RocPackagesTest.relative(tasks_only, "${context.root}/blueprint-platform/main.roc"), context.overlay, [RocPackagesTest.basic_cli, RocPackagesTest.http, RocPackagesTest.prefixed], TasksOnly),
 	)?
 	Path.write_utf8!(Path.utf8("${tasks_only}/main.roc"), RocPackagesTest.app_roc)?
 	tasks_cache = "${context.work}/tasks-cache"
 	_ = succeed!(context, tasks_cache, tasks_only, ["update"])?
 	tasks_lock = Path.read_utf8!(Path.utf8("${tasks_only}/Blueprint.lock"))?
-	check!(!tasks_lock.contains("tarball+") and !tasks_lock.contains(cli) and !tasks_lock.contains(http), "a project with no build locked a Roc bundle:\n${tasks_lock}")?
+	check!(!tasks_lock.contains("tarball+") and !tasks_lock.contains(cli) and !tasks_lock.contains(http) and !tasks_lock.contains(prefixed_hash), "a project with no build locked a Roc bundle:\n${tasks_lock}")?
 	fetched = succeed!(context, tasks_cache, tasks_only, ["run", "version"])?
-	check!(fetched.stderr.contains("fetching Roc package ${cli} from ${RocPackagesTest.basic_cli}") and same_names(environment_entries!("${tasks_cache}/roc/packages", config_entries)?, hashes), "a task did not download its own Roc packages:\n${fetched.stderr}")?
+	check!(
+		fetched.stderr.contains("fetching Roc package ${cli} from ${RocPackagesTest.basic_cli}")
+			and fetched.stderr.contains("fetching Roc package ${prefixed_hash} from ${RocPackagesTest.prefixed}")
+			and same_names(environment_entries!("${tasks_cache}/roc/packages", config_entries)?, tasks_hashes),
+		"a task did not download its own Roc packages:\n${fetched.stderr}",
+	)?
+	check_published!("${tasks_cache}/roc/packages", prefixed_hash)?
 	unlocked = succeed!(context, tasks_cache, tasks_only, ["run", "hello"])?
 	check!(unlocked.stdout.trim() == RocPackagesTest.greeting and !unlocked.stderr.contains("fetching Roc package"), "with no bundle locked the app printed: ${unlocked.stdout}${unlocked.stderr}")?
-	Script.pass!("   no build: Blueprint.lock names no bundle; the task downloaded both itself and the app printed \"${unlocked.stdout.trim()}\"")?
+	Script.pass!("   no build: Blueprint.lock names no bundle; the task downloaded all three (including prefixed ${prefixed_hash}) and the app printed \"${unlocked.stdout.trim()}\"")?
 
 	Path.write_utf8!(Path.utf8("${context.work}/standalone-runner-path"), StandaloneRunner.locate!("${project}/.blueprint", "offline")?)?
 	# The build runner sets XDG_CACHE_HOME for a build with Roc packages, to a
@@ -481,6 +495,7 @@ scenarios! = |context| {
 }
 
 expect RocPackagesTest.hash(RocPackagesTest.basic_cli) == "7brgwR8YUqfeGrkdfF1V4GPPN7DnP7ftqub9KcrTEZtr"
+expect RocPackagesTest.hash(RocPackagesTest.prefixed) == "DrVNWdAxrs7tHAAAhW8WzsaKLNVjYrwzN6NjU2p8MhWT"
 expect RocPackagesTest.relative("/tmp/work/project", "/home/me/repo/blueprint-platform/main.roc") == "../../../home/me/repo/blueprint-platform/main.roc"
 expect RocPackagesTest.relative("/repo/tests/project", "/repo/blueprint-platform/main.roc") == "../../blueprint-platform/main.roc"
 expect RocPackagesTest.relative("/repo", "/repo/blueprint-platform/main.roc") == "blueprint-platform/main.roc"

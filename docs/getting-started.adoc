@@ -8,16 +8,99 @@ describes, and then adds a tool from Nix.
 
 == Install blueprint
 
-Each https://github.com/lukewilliamboswell/roc-blueprint/releases[release] attaches a `blueprint` binary for x86_64 Linux,
-arm64 Linux and Apple Silicon macOS, named `blueprint-x86_64-linux`,
-`blueprint-aarch64-linux` and `blueprint-aarch64-darwin`, with their SHA-256
-sums in `blueprint.sha256`. Download the one for your system from the
-https://github.com/lukewilliamboswell/roc-blueprint/releases/latest[latest release], check it and put it on your `PATH`:
+Install `blueprint` with ordinary user permissions and no Nix or Roc prerequisite.
+The installer selects your OS and architecture, verifies the downloaded binary against
+the release's `blueprint.sha256` checksums, stores it under a version-specific path,
+and saves a local `blueprint-install` command for offline version switching.
+
+=== macOS and Linux
+
+[source,sh]
+----
+# Latest stable release
+curl --proto '=https' --tlsv1.2 -sSf https://lukewilliamboswell.github.io/roc-blueprint/install.sh | sh
+
+# Pin a specific release
+curl --proto '=https' --tlsv1.2 -sSf https://lukewilliamboswell.github.io/roc-blueprint/install.sh | sh -s -- --version <version>
+----
+
+To inspect the script before running it, download `install.sh` (from the site or from a
+release's assets) and run `sh install.sh --version <version>`.
+
+Versions are stored under `${XDG_DATA_HOME:-$HOME/.local/share}/blueprint/versions/<version>/blueprint`
+(override with `--install-dir` or `BLUEPRINT_INSTALL_DIR`), with active symlinks
+`blueprint` and `blueprint-install` placed in `~/.local/bin` (override with `--bin-dir`
+or `BLUEPRINT_BIN_DIR`). If `~/.local/bin` is not already on your `PATH`, add it in your
+shell profile:
+
+[source,sh]
+----
+export PATH="$HOME/.local/bin:$PATH"
+----
+
+=== Windows
+
+Open PowerShell (Windows PowerShell 5.1 or PowerShell 7+) and run:
+
+[source,powershell]
+----
+# Latest stable release
+irm https://lukewilliamboswell.github.io/roc-blueprint/install.ps1 | iex
+
+# Pin a specific release
+$env:BLUEPRINT_VERSION = '<version>'; irm https://lukewilliamboswell.github.io/roc-blueprint/install.ps1 | iex
+----
+
+To inspect the script before running it, download `install.ps1` and run
+`.\install.ps1 -Version <version>`.
+
+Versions are stored under `%LOCALAPPDATA%\Programs\blueprint\versions\<version>\blueprint.exe`
+(override with `-InstallDir` or `BLUEPRINT_INSTALL_DIR`), kept separate from Blueprint's
+disposable download cache (`%LOCALAPPDATA%\blueprint`). The active version is exposed through
+a user-level directory junction at `%LOCALAPPDATA%\Programs\blueprint\current` (no
+Administrator privileges or Developer Mode required), or copied into a custom `-BinDir`.
+By default the installer adds that directory to your user `PATH` and updates the current
+PowerShell session; pass `-NoModifyPath` (or set `BLUEPRINT_NO_MODIFY_PATH=1`) to manage
+`PATH` yourself.
+
+=== Switch versions offline
+
+Once installed, `blueprint-install` installs additional releases or switches between
+installed releases offline:
+
+[source,sh]
+----
+# macOS and Linux
+blueprint-install --version 0.14.0
+blueprint-install --use 0.14.0
+blueprint-install --list
+blueprint --version
+----
+
+[source,powershell]
+----
+# Windows PowerShell
+blueprint-install -Version 0.14.0
+blueprint-install -Use 0.14.0
+blueprint-install -List
+blueprint --version
+----
+
+A failed download or checksum verification leaves the active version untouched.
+
+=== Manual download or Nix
+
+Each https://github.com/lukewilliamboswell/roc-blueprint/releases[release] attaches
+versioned native executables for x86_64 Linux, arm64 Linux, Apple Silicon macOS,
+Intel macOS and x86_64 Windows (`blueprint-<system>-<version>`, or
+`blueprint-x86_64-windows-<version>.exe` on Windows), with their SHA-256 sums in
+`blueprint.sha256`. To install manually from the
+https://github.com/lukewilliamboswell/roc-blueprint/releases/latest[latest release]:
 
 [source,sh]
 ----
 sha256sum --check --ignore-missing blueprint.sha256
-install -m 755 blueprint-x86_64-linux ~/.local/bin/blueprint
+install -m 755 blueprint-x86_64-linux-<version> ~/.local/bin/blueprint
 ----
 
 That is all the first project below needs. https://nixos.org/download[Nix]

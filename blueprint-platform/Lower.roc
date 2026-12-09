@@ -366,13 +366,16 @@ Lower :: [].{
 		Ok({ environment: { name, parents: draft.parents, tools: draft.tools.first() ?? [], overlays: draft.overlays.first() ?? [] }, system_tools: draft.system_tools, commands: draft.commands, configured_tools: draft.configured_tools, roc_packages: $roc_packages, roc_sources: $roc_sources, recipes, environment_programs: selection([recipes.map(|entry| entry.name)]), expects: selection(draft.expects) })
 	}
 
-	## A release bundle URL ends in `<content hash>.tar.zst`. The hash is the
-	## directory Roc looks for in its package cache.
+	## A release bundle URL ends in `<content hash>.tar.zst`, optionally with a
+	## `-`-separated prefix such as `signals-<hash>.tar.zst`. The hash alone is
+	## the directory Roc looks for in its package cache.
 	roc_bundle : Str -> Try({ name : Str, source : Spec.BuildSource }, Str)
 	roc_bundle = |url| {
 		file = url.split_on("/").last() ?? ""
-		hash = file.drop_suffix(".tar.zst")
-		if !url.starts_with("https://") or !file.ends_with(".tar.zst") or !Project.valid_name(hash) {
+		stem = file.drop_suffix(".tar.zst")
+		parts = stem.split_on("-")
+		hash = parts.last() ?? ""
+		if !url.starts_with("https://") or !file.ends_with(".tar.zst") or !parts.all(Project.valid_name) {
 			return Err("invalid Roc package URL; expected https://.../<hash>.tar.zst:\n    ${url}")
 		}
 		Ok({ name: hash, source: { name: "roc-${hash}", ref: "tarball+${url}" } })
@@ -481,9 +484,11 @@ bundle_url = |hash| "https://example.test/releases/download/1.0.0/${hash}.tar.zs
 
 # A bundle is named by the hash Roc looks for, and fetched as a locked tarball.
 expect Lower.roc_bundle(bundle_url("abc123")) == Ok({ name: "abc123", source: { name: "roc-abc123", ref: "tarball+https://example.test/releases/download/1.0.0/abc123.tar.zst" } })
+expect Lower.roc_bundle(bundle_url("signals-abc123")) == Ok({ name: "abc123", source: { name: "roc-abc123", ref: "tarball+https://example.test/releases/download/1.0.0/signals-abc123.tar.zst" } })
+expect Lower.roc_bundle(bundle_url("roc-blueprint-core-abc123")) == Ok({ name: "abc123", source: { name: "roc-abc123", ref: "tarball+https://example.test/releases/download/1.0.0/roc-blueprint-core-abc123.tar.zst" } })
 
-# Only an https URL ending in a plain `<hash>.tar.zst` is a bundle.
-expect ["http://example.test/abc123.tar.zst", "https://example.test/archive.tar.gz", "https://example.test/.tar.zst", "https://example.test/a b.tar.zst", "https://example.test/abc123.tar.zst?x=1", "abc123.tar.zst", ""].all(|url| Lower.roc_bundle(url).is_err())
+# Only an https URL ending in `<hash>.tar.zst` (optionally prefixed) is a bundle.
+expect ["http://example.test/abc123.tar.zst", "https://example.test/archive.tar.gz", "https://example.test/.tar.zst", "https://example.test/a b.tar.zst", "https://example.test/abc123.tar.zst?x=1", "https://example.test/signals-.tar.zst", "https://example.test/-abc123.tar.zst", "https://example.test/signals--abc123.tar.zst", "abc123.tar.zst", ""].all(|url| Lower.roc_bundle(url).is_err())
 
 # Environments sharing a bundle share its one locked source; a repeated URL
 # adds nothing, and validation gives the child its parent's bundles first.

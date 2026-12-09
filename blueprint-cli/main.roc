@@ -1399,6 +1399,24 @@ roc_package_staging! = |cache, name| {
 	}
 }
 
+## The content hash of a Roc bundle name: the whole name, or the segment after
+## the last `-` when the archive file name carried a prefix such as
+## `signals-<hash>`. `roc unbundle` and Roc's package cache both expect the
+## hash alone.
+roc_bundle_hash : Str -> Try(Str, [InvalidBundleName])
+roc_bundle_hash = |name| {
+	parts = name.split_on("-")
+	if !parts.all(Project.valid_name) {
+		return Err(InvalidBundleName)
+	}
+	parts.last().map_err(|_| InvalidBundleName)
+}
+
+expect roc_bundle_hash("7brgwR8YUqfeGrkdfF1V4GPPN7DnP7ftqub9KcrTEZtr") == Ok("7brgwR8YUqfeGrkdfF1V4GPPN7DnP7ftqub9KcrTEZtr")
+expect roc_bundle_hash("signals-421MTKPAaTD4fDJijaKVkbyJYj7f2Xa3vPAQLpdwK8fj") == Ok("421MTKPAaTD4fDJijaKVkbyJYj7f2Xa3vPAQLpdwK8fj")
+expect roc_bundle_hash("roc-blueprint-core-DrVNWdAxrs7tHAAAhW8WzsaKLNVjYrwzN6NjU2p8MhWT") == Ok("DrVNWdAxrs7tHAAAhW8WzsaKLNVjYrwzN6NjU2p8MhWT")
+expect ["", "signals-", "-abc123", "signals--abc123", "../abc"].all(|bad| roc_bundle_hash(bad).is_err())
+
 ## Make each named bundle resolvable by Roc without Roc downloading it (see
 ## `RocBundles` in `Steps.Operation`), for every task and shell, whether or
 ## not a provider enters its environment: a missing one is downloaded and the
@@ -1415,11 +1433,9 @@ publish_roc_bundles! = |bundles, ctx| {
 	cache = roc_package_cache!(ctx.layout.project_root)?
 	var $missing = []
 	for bundle in bundles {
-		if !Project.valid_name(bundle.name) {
-			return Err(RocPackagesFailed("invalid Roc package name: ${bundle.name}"))
-		}
-		if !roc_package_present!(cache, bundle.name) {
-			$missing = $missing.append(bundle)
+		hash = roc_bundle_hash(bundle.name).map_err(|_| RocPackagesFailed("invalid Roc package name: ${bundle.name}"))?
+		if !roc_package_present!(cache, hash) {
+			$missing = $missing.append({ name: hash, url: bundle.url })
 		}
 	}
 	if $missing.is_empty() {
