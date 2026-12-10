@@ -21,10 +21,10 @@ SHA-256 `947e6816f7825b2b45027c2c32e7085da9934defa535de4a6a46b10a4d5257fa`,
 matching the committed upstream Cargo.lock. Its Cargo.toml establishes the
 build-only crate edges. The pinned basic-cli Cargo.toml enables `bundled`.
 
-The product compiler nightly `nightly-2026-11-30-67e986d` identifies Roc commit
-`67e986d8bf72c256bd077fcdc516d7e51120f58a`, recorded by the
-[official nightly release](https://github.com/roc-lang/nightlies/releases/tag/nightly-2026-11-30-67e986d)
-and [upstream commit](https://github.com/roc-lang/roc/commit/67e986d8bf72c256bd077fcdc516d7e51120f58a).
+The product compiler nightly `nightly-2026-12-09-43f9ac8` identifies Roc commit
+`43f9ac8ad41de5e4d0deef2460573f902dabf4af`, recorded by the
+[official nightly release](https://github.com/roc-lang/nightlies/releases/tag/nightly-2026-12-09-43f9ac8)
+and [upstream commit](https://github.com/roc-lang/roc/commit/43f9ac8ad41de5e4d0deef2460573f902dabf4af).
 Bootstrap archive digests and sizes come from that release's asset metadata and
 are checked against downloaded bytes before embedding. This does not establish
 a complete compiler archive dependency or license inventory. The generation
