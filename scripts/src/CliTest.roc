@@ -203,7 +203,14 @@ cases! = |bench| {
 	Script.pass!("without Blueprint.roc: version, help and usage errors (exit 2); tasks says there is no Blueprint.roc")?
 
 	# Every command evaluates the configuration once, with a probed compiler.
+	# `--version` and `-V` print the binary's version without reading Blueprint.roc
+	# or invoking Roc.
 	settings!(test, work, CliTest.valid)?
+	for flag in ["--version", "-V"] {
+		CliHarness.forget!("${work}/roc-calls")?
+		CliHarness.check!(CliHarness.is_version(invoke!(test, work, [flag], 0, [])?), "${flag} did not print a version")?
+		CliHarness.same_calls!(CliHarness.calls!("${work}/roc-calls")?, [], "${flag} invoked the compiler")?
+	}
 	evaluated!(test, work, ["--help"], "argument-test", [["--no-cache", "Blueprint.roc"]])?
 	evaluated!(test, work, ["run", "--help"], "echo-args", [["--no-cache", "Blueprint.roc"]])?
 	evaluated!(test, work, ["shell", "--help"], "ci", [["--no-cache", "Blueprint.roc"]])?
@@ -212,7 +219,21 @@ cases! = |bench| {
 	evaluated!(test, work, ["flake"], "devShells", [["--no-cache", "Blueprint.roc"]])?
 	evaluated!(test, work, ["check"], "Blueprint.roc is valid", [["--no-cache", "Blueprint.roc"], ["check", "--no-cache", "Blueprint.roc"]])?
 	untouched!(work)?
-	Script.pass!("help, tasks, spec, flake and check: one evaluation each, no provider, nothing generated")?
+	Script.pass!("help, tasks, spec, flake and check: one evaluation each, no provider, nothing generated; --version/-V skips Blueprint.roc")?
+
+	# A Blueprint.roc pinned to a different published roc-blueprint release
+	# warns clearly before running Roc, while -V stays silent.
+	mismatched = isolated!(test, "platform-mismatch")?
+	Path.write_utf8!(
+		Path.utf8("${mismatched}/Blueprint.roc"),
+		"app [config] { pf: platform \"https://github.com/lukewilliamboswell/roc-blueprint/releases/download/0.13.0/DBtzmMfrSgt6nCGVAcZYCVPxWbhpqw3MXpm6sdQzMn4v.tar.zst\" }\nconfig = [Name(\"old\")]\n",
+	)?
+	silent_v = invoke!(test, mismatched, ["-V"], 0, [("ROC", "${bench.bin}/missing")])?
+	CliHarness.check!(CliHarness.is_version(silent_v) and !silent_v.contains("warning:"), "-V with mismatched Blueprint.roc printed unexpected output: ${silent_v}")?
+	warned = invoke!(test, mismatched, ["spec"], 1, [("ROC", "${bench.bin}/missing")])?
+	CliHarness.contains!(warned, "Blueprint.roc uses roc-blueprint platform 0.13.0, but this blueprint binary is", "mismatched platform release warning")?
+	CliHarness.contains!(warned, "blueprint-install --use 0.13.0", "mismatched platform release switch hint")?
+	Script.pass!("mismatched published platform release warns clearly with version-switch guidance, while -V stays silent")?
 
 	# A missing or wrong compiler fails before evaluating any configuration.
 	probing = [

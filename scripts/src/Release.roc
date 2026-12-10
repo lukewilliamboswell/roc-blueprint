@@ -32,6 +32,17 @@ Release := [].{
 	binary_name : Str, Str -> Str
 	binary_name = |name, system| "${name}-${system}${if (system == "x86_64-windows") ".exe" else ""}"
 
+	## The published filename of a released native executable: includes the
+	## release tag, before `.exe` on Windows. When `version` is empty (as in
+	## non-release CI builds), falls back to `binary_name`.
+	versioned_binary_name : Str, Str, Str -> Str
+	versioned_binary_name = |name, system, version|
+		if version.is_empty() {
+			binary_name(name, system)
+		} else {
+			"${name}-${system}-${version}${if (system == "x86_64-windows") ".exe" else ""}"
+		}
+
 	## The program each system's binary is built from, and its name in `dist/`.
 	programs = [
 		{ source: "blueprint-cli/main.roc", name: "blueprint" },
@@ -53,10 +64,15 @@ Release := [].{
 
 	## One program for every released system, as `<directory>/<name>-<system>`.
 	files : Str, Str -> List(File)
-	files = |name, directory|
+	files = |name, directory| files_for(name, directory, "")
+
+	## One program for every released system, with `version` included in the
+	## filename when non-empty.
+	files_for : Str, Str, Str -> List(File)
+	files_for = |name, directory, version|
 		programs.keep_if(|program| program.name == name).fold(
 			[],
-			|listed, program| listed.concat(systems.map(|released| { source: if (program.name == "blueprint-sbom") ".cache/product-sbom/main.roc" else program.source, target: released.target, output: "${directory}/${binary_name(program.name, released.system)}" })),
+			|listed, program| listed.concat(systems.map(|released| { source: if (program.name == "blueprint-sbom") ".cache/product-sbom/main.roc" else program.source, target: released.target, output: "${directory}/${versioned_binary_name(program.name, released.system, version)}" })),
 		)
 
 	## The flake package that is the compiler for every target: the x86_64
@@ -81,9 +97,11 @@ Release := [].{
 	checksum_line : Str, List(U8) -> Str
 	checksum_line = |name, bytes| "${Integrity.digest(bytes)}  ${name}\n"
 
-	## Build everything into `dist/`, from the repository root.
-	run! : Str => Try({}, _)
-	run! = |root| {
+	## Build everything into `dist/`, from the repository root. When `version`
+	## is non-empty, published binaries include it in their filenames and in
+	## `dist/blueprint.sha256`.
+	run! : Str, Str => Try({}, _)
+	run! = |root, version| {
 		built = Process.succeed!(Process.command("nix", ["build", "--no-link", "--print-out-paths", ".#${toolchain}"], root))?
 		directory = built.stdout.trim()
 		if !directory.starts_with("/nix/store/") or directory.contains("\n") {
@@ -91,12 +109,12 @@ Release := [].{
 		}
 		stable = Process.succeed!(Process.command("nix", ["build", "--no-link", "--print-out-paths", ".#roc-stable-cross"], root))?.stdout.trim()
 		Process.check!(stable.starts_with("/nix/store/") and !stable.contains("\n"), "maintenance cross compiler did not name one store path")?
-		build!(root, "${directory}/roc", "${stable}/roc")
+		build!(root, "${directory}/roc", "${stable}/roc", version)
 	}
 }
 
-build! : Str, Str, Str => Try({}, _)
-build! = |root, roc, stable| {
+build! : Str, Str, Str, Str => Try({}, _)
+build! = |root, roc, stable, release_version| {
 	tag = Path.read_utf8!(Path.utf8("${root}/blueprint-cli/compiler-version"))?.split_on("\n").first() ?? ""
 	version = Process.succeed!(Process.command(roc, ["version"], root))?.stdout.trim()
 	Process.check!(version == "Roc compiler version ${tag}", "the compiler of .#${Release.toolchain} is \"${version}\", not ${tag}")?
@@ -108,20 +126,20 @@ build! = |root, roc, stable| {
 	# targets sequentially, and restore the developer's archive even on failure.
 	archive = Path.utf8("${root}/blueprint-cli/compiler-archive")
 	local_archive = Path.read_bytes!(archive)?
-	compiled = compile_blueprints!(roc, root, dist)
+	compiled = compile_blueprints!(roc, root, dist, release_version)
 	Path.write_bytes!(archive, local_archive)?
 	compiled?
 	# The SBOM tool embeds no compiler, so it compiles like the smoke
 	# program: every target at once.
 	Bundle.stage_product_tool!(root, "${root}/.cache/product-sbom", "${root}/blueprint-core/main.roc", tag)?
-	compile_together!(roc, root, Release.files("blueprint-sbom", dist))?
+	compile_together!(roc, root, Release.files_for("blueprint-sbom", dist, release_version))?
 
 	compile_together!(stable, root, Release.files("smoke", dist).concat(Release.files("test-release", dist)))?
 
 	var $sums = ""
 	for program in Release.published {
 		for released in Release.systems {
-			name = Release.binary_name(program, released.system)
+			name = Release.versioned_binary_name(program, released.system, release_version)
 			$sums = $sums.concat(Release.checksum_line(name, Path.read_bytes!(Path.utf8("${dist}/${name}"))?))
 		}
 	}
@@ -131,13 +149,13 @@ build! = |root, roc, stable| {
 
 ## Stage only the compiler for the binary about to be built. The bootstrap
 ## table is the authority for its URL, size and digest on every target.
-compile_blueprints! : Str, Str, Str => Try({}, _)
-compile_blueprints! = |roc, root, dist| {
+compile_blueprints! : Str, Str, Str, Str => Try({}, _)
+compile_blueprints! = |roc, root, dist, release_version| {
 	for released in Release.systems {
 		Process.passthrough!(Process.command("roc-stable", ["scripts/embed_compiler.roc", released.system], root))?
 		extension = if (released.system == "x86_64-windows") "zip" else "tar.gz"
 		Path.copy!(Path.utf8("${root}/blueprint-cli/compiler-archive"), Path.utf8("${dist}/roc-${released.system}.${extension}"))?
-		files = Release.files("blueprint", dist).keep_if(|file| file.target == released.target)
+		files = Release.files_for("blueprint", dist, release_version).keep_if(|file| file.target == released.target)
 		compile_together!(roc, root, files)?
 	}
 	Ok({})
@@ -197,6 +215,8 @@ expect Release.files("smoke", "/repo/dist") == [
 	{ source: "scripts/smoke_binary.roc", target: "x64win", output: "/repo/dist/smoke-x86_64-windows.exe" },
 ]
 expect Release.files("blueprint-sbom", "dist").map(|file| file.output) == ["dist/blueprint-sbom-x86_64-linux", "dist/blueprint-sbom-aarch64-linux", "dist/blueprint-sbom-aarch64-darwin", "dist/blueprint-sbom-x86_64-darwin", "dist/blueprint-sbom-x86_64-windows.exe"]
+expect Release.files_for("blueprint", "dist", "0.15.0").map(|file| file.output) == ["dist/blueprint-x86_64-linux-0.15.0", "dist/blueprint-aarch64-linux-0.15.0", "dist/blueprint-aarch64-darwin-0.15.0", "dist/blueprint-x86_64-darwin-0.15.0", "dist/blueprint-x86_64-windows-0.15.0.exe"]
+expect Release.files_for("blueprint-sbom", "dist", "0.15.0").map(|file| file.output) == ["dist/blueprint-sbom-x86_64-linux-0.15.0", "dist/blueprint-sbom-aarch64-linux-0.15.0", "dist/blueprint-sbom-aarch64-darwin-0.15.0", "dist/blueprint-sbom-x86_64-darwin-0.15.0", "dist/blueprint-sbom-x86_64-windows-0.15.0.exe"]
 expect Release.files("blueprint-sbom", "dist").all(|file| file.source == ".cache/product-sbom/main.roc")
 expect Release.programs.map(|program| program.name) == ["blueprint", "blueprint-sbom", "smoke", "test-release"] and Release.files("other", "dist").is_empty()
 

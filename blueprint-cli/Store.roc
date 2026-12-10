@@ -280,6 +280,111 @@ Store := [].{
 		Ok($files)
 	}
 
+	## Whether a `tar --version` response is bsdtar (libarchive), which reads
+	## Zip archives natively, unlike GNU tar.
+	tar_supports_zip : Str -> Bool
+	tar_supports_zip = |version| version.contains("bsdtar") or version.contains("libarchive")
+
+	## Escape Info-ZIP glob metacharacters so `unzip -p` reads a single literal
+	## entry name.
+	unzip_pattern : Str -> Str
+	unzip_pattern = |name| {
+		var $out = []
+		for byte in name.to_utf8() {
+			match byte {
+				'[' => {
+					$out = $out.concat(['[', '[', ']'])
+				}
+				'*' => {
+					$out = $out.concat(['[', '*', ']'])
+				}
+				'?' => {
+					$out = $out.concat(['[', '?', ']'])
+				}
+				_ => {
+					$out = $out.append(byte)
+				}
+			}
+		}
+		Str.from_utf8_lossy($out)
+	}
+
+	## The entry lines from `unzip -Z -s`, without the two header lines and
+	## final totals line.
+	unzip_entries : Str -> Try(List(Str), Str)
+	unzip_entries = |long_text| {
+		all = long_text.split_on("\n").map(|line| line.drop_suffix("\r")).keep_if(|line| !line.is_empty())
+		if all.len() == 2 and (all.get(0) ?? "").starts_with("Archive:") and (all.get(1) ?? "").starts_with("Empty zipfile") {
+			return Ok([])
+		}
+		if all.len() < 3 or !(all.get(0) ?? "").starts_with("Archive:") or !(all.get(1) ?? "").starts_with("Zip file size:") {
+			return Err("its zip listing header cannot be read")
+		}
+		trailer = all.last() ?? ""
+		if !trailer.contains(" file") {
+			return Err("its zip listing trailer cannot be read")
+		}
+		Ok(all.drop_first(2).drop_last(1))
+	}
+
+	## Regular files and symbolic links of a Zip archive from `unzip -Z1` and
+	## `unzip -Z -s`, checked with the same path and entry-type rules as
+	## `unpackable`. Symbolic link targets are returned by entry name so the
+	## caller can inspect them before unpacking.
+	unzip_plan : Str, Str -> Try({ files : List(Str), links : List({ name : Str, directory : Str }) }, Str)
+	unzip_plan = |names_text, long_text| {
+		lines = |text| text.split_on("\n").map(|line| line.drop_suffix("\r")).keep_if(|line| !line.is_empty())
+		names = lines(names_text)
+		long = unzip_entries(long_text)?
+		if names.len() != long.len() {
+			return Err("its two listings disagree")
+		}
+		var $files = []
+		var $links = []
+		var $index = 0
+		for name in names {
+			line = long.get($index) ?? ""
+			$index = $index + 1
+			if name.starts_with("/") or name.contains("\\") or name.contains(":") or name.to_utf8().any(|b| b < 32 or b == 127) {
+				return Err("it holds the name ${Str.inspect(name)}, which is absolute or not plain text")
+			}
+			if name.split_on("/").any(|part| part == "..") {
+				return Err("it holds ${name}, which leaves the directory it is unpacked in")
+			}
+			directory = Str.join_with(clean(name).split_on("/").drop_last(1), "/")
+			match line.to_utf8().first() {
+				Ok('-') =>
+					if !line.ends_with(" ${name}") {
+						return Err("its listing of ${name} cannot be read")
+					} else {
+						$files = $files.append(clean(name))
+					}
+
+				Ok('d') => if !line.ends_with(" ${name}") {
+					return Err("its listing of ${name} cannot be read")
+				}
+				Ok('l') =>
+					if !line.ends_with(" ${name}") or name.starts_with("-") {
+						return Err("its listing of the link ${name} cannot be read")
+					} else {
+						$links = $links.append({ name, directory })
+					}
+
+				_ => return Err("it holds ${name}, which is not a file, a directory or a link")
+			}
+		}
+		Ok({ files: $files, links: $links })
+	}
+
+	## Check one Zip symbolic link target read before extraction.
+	unzip_link_problem : Str, Str, Str -> Try({}, Str)
+	unzip_link_problem = |name, directory, target|
+		if target.to_utf8().any(|b| b < 32 or b == 127) or !inside(directory, target) {
+			Err("it holds the link ${name} to ${target}, outside the directory it is unpacked in")
+		} else {
+			Ok({})
+		}
+
 	## The store on this machine.
 	root! : () => Try(Str, Str)
 	root! = || {
@@ -619,28 +724,85 @@ unpack! = |artifact, tree, unpack, name, path| {
 				run!("chmod", ["0555", "${tree}/program"], "make ${name} executable")?
 			}
 		}
-		_ => {
-			names = listed!(["-tf", artifact], name)?
-			long = listed!(["-tvf", artifact], name)?
-			listing = match path {
-				Ok(file) => Store.listing_problem(names, long, file)
-				Err(Whole) => Store.unpackable(names, long).map_ok(|_| {})
+		Zip => {
+			match zip_tool!() {
+				Ok(Tar(program)) => unpack_tar!(program, artifact, tree, name, path)?
+				Ok(Unzip) => unpack_unzip!(artifact, tree, name, path)?
+				Err(reason) => return Err("cannot unpack Zip archive for ${name}: ${reason}")
 			}
-			listing.map_err(|reason| "the archive for ${name} is not unpacked: ${reason}")?
-			run!("tar", ["-xf", artifact, "-C", tree], "unpack the archive for ${name}")?
-			files = regular_files!(tree).map_err(|reason| "the archive for ${name} unpacked to ${reason}")?
-			match path {
-				Ok(file) => if !regular!("${tree}/${Store.clean(file)}") {
-					return Err("the archive for ${name} holds no ${file}")
-				}
-				Err(Whole) => {}
-			}
-			# Files are read-only; directories stay writable, so that the
-			# tree can still be deleted.
-			for batch in (if (Platform.current!().os == WINDOWS) [] else files).chunks_of(256) {
-				run!("chmod", ["a-w"].concat(batch), "make the files of ${name} read-only")?
-			}
+			finish_unpacked!(tree, name, path)?
 		}
+		_ => {
+			unpack_tar!("tar", artifact, tree, name, path)?
+			finish_unpacked!(tree, name, path)?
+		}
+	}
+	Ok({})
+}
+
+## Which program unpacks a Zip archive on this machine: `tar` when it is
+## bsdtar (as on macOS and Windows), else `bsdtar`, else `unzip`.
+zip_tool! : () => Try([Tar(Str), Unzip], Str)
+zip_tool! = || {
+	tar_version = Cmd.new("tar").args(["--version"].map(OsStr.from_str)).capture!() ?? ""
+	if Store.tar_supports_zip(tar_version) {
+		return Ok(Tar("tar"))
+	}
+	bsdtar_version = Cmd.new("bsdtar").args(["--version"].map(OsStr.from_str)).capture!() ?? ""
+	if Store.tar_supports_zip(bsdtar_version) {
+		return Ok(Tar("bsdtar"))
+	}
+	match Cmd.new("unzip").args(["-v"].map(OsStr.from_str)).capture!() {
+		Ok(_) => Ok(Unzip)
+		Err(_) => Err("`tar` is not bsdtar, and neither `bsdtar` nor `unzip` is on PATH")
+	}
+}
+
+unpack_tar! : Str, Str, Str, Str, Try(Str, [Whole]) => Try({}, Str)
+unpack_tar! = |program, artifact, tree, name, path| {
+	names = listed!(program, ["-tf", artifact], name)?
+	long = listed!(program, ["-tvf", artifact], name)?
+	listing = match path {
+		Ok(file) => Store.listing_problem(names, long, file)
+		Err(Whole) => Store.unpackable(names, long).map_ok(|_| {})
+	}
+	listing.map_err(|reason| "the archive for ${name} is not unpacked: ${reason}")?
+	run!(program, ["-xf", artifact, "-C", tree], "unpack the archive for ${name}")
+}
+
+unpack_unzip! : Str, Str, Str, Try(Str, [Whole]) => Try({}, Str)
+unpack_unzip! = |artifact, tree, name, path| {
+	names = listed!("unzip", ["-Z1", artifact], name)?
+	long = listed!("unzip", ["-Z", "-s", artifact], name)?
+	plan = Store.unzip_plan(names, long).map_err(|reason| "the archive for ${name} is not unpacked: ${reason}")?
+	for link in plan.links {
+		target = Cmd.new("unzip").args(["-p", artifact, Store.unzip_pattern(link.name)].map(OsStr.from_str)).capture!()
+			.map_err(|_| "the archive for ${name} is not unpacked: its listing of the link ${link.name} cannot be read")?
+		Store.unzip_link_problem(link.name, link.directory, target)
+			.map_err(|reason| "the archive for ${name} is not unpacked: ${reason}")?
+	}
+	match path {
+		Ok(file) => if !plan.files.contains(Store.clean(file)) {
+			return Err("the archive for ${name} is not unpacked: it holds no file ${file}")
+		}
+		Err(Whole) => {}
+	}
+	run!("unzip", ["-q", "-o", artifact, "-d", tree], "unpack the archive for ${name}")
+}
+
+finish_unpacked! : Str, Str, Try(Str, [Whole]) => Try({}, Str)
+finish_unpacked! = |tree, name, path| {
+	files = regular_files!(tree).map_err(|reason| "the archive for ${name} unpacked to ${reason}")?
+	match path {
+		Ok(file) => if !regular!("${tree}/${Store.clean(file)}") {
+			return Err("the archive for ${name} holds no ${file}")
+		}
+		Err(Whole) => {}
+	}
+	# Files are read-only; directories stay writable, so that the
+	# tree can still be deleted.
+	for batch in (if (Platform.current!().os == WINDOWS) [] else files).chunks_of(256) {
+		run!("chmod", ["a-w"].concat(batch), "make the files of ${name} read-only")?
 	}
 	Ok({})
 }
@@ -867,11 +1029,11 @@ replaced! = |store, tree, extraction, made, staged| {
 	}
 }
 
-## A listing `tar` prints of an archive.
-listed! : List(Str), Str => Try(Str, Str)
-listed! = |args, name|
-	Cmd.new("tar").args(args.map(OsStr.from_str)).capture!()
-		.map_err(|_| "`tar ${Str.join_with(args, " ")}` could not list the archive for ${name}")
+## A listing an archive tool prints of an archive.
+listed! : Str, List(Str), Str => Try(Str, Str)
+listed! = |program, args, name|
+	Cmd.new(OsStr.from_str(program)).args(args.map(OsStr.from_str)).capture!()
+		.map_err(|_| "`${program} ${Str.join_with(args, " ")}` could not list the archive for ${name}")
 
 run! : Str, List(Str), Str => Try({}, Str)
 run! = |program, args, purpose|
@@ -1056,3 +1218,32 @@ expect {
 
 # A link is recorded by where it leads: within the tree, or outside it.
 expect Store.within("/s/t", "/s/t/roc/roc") == "roc/roc" and Store.within("/s/t", "/s/t") == "." and Store.within("/s/t", "/s/tx/roc") == "/s/tx/roc"
+
+# bsdtar/libarchive reads zips directly; GNU tar does not.
+expect Store.tar_supports_zip("bsdtar 3.8.9 - libarchive 3.8.9\n") and Store.tar_supports_zip("tar 3.7.2 - libarchive 3.7.2\n")
+expect !Store.tar_supports_zip("tar (GNU tar) 1.35\n") and !Store.tar_supports_zip("")
+
+expect Store.unzip_pattern("pkg/a[1]*?.txt") == "pkg/a[[]1][*][?].txt"
+
+unzip_names = "pkg/\npkg/tool\npkg/link\ndos/file.txt\ndos/\n"
+
+unzip_long =
+	\\Archive:  /s/v1/artifacts/sha256/abc
+	\\Zip file size: 491 bytes, number of entries: 5
+	\\drwxr-xr-x  2.0 unx        0 b- stor 80-Jan-01 00:00 pkg/
+	\\-rwxr-xr-x  2.0 unx        5 b- stor 80-Jan-01 00:00 pkg/tool
+	\\lrwxrwxrwx  2.0 unx        9 b- stor 80-Jan-01 00:00 pkg/link
+	\\-rw-a--     2.0 fat        3 b- stor 80-Jan-01 00:00 dos/file.txt
+	\\drwx---     2.0 fat        0 b- stor 80-Jan-01 00:00 dos/
+	\\5 files, 17 bytes uncompressed, 17 bytes compressed:  0.0%
+
+expect Store.unzip_plan(unzip_names, unzip_long) == Ok({ files: ["pkg/tool", "dos/file.txt"], links: [{ name: "pkg/link", directory: "pkg" }] })
+expect Store.unzip_plan("", "Archive:  /s/empty\nEmpty zipfile.\n") == Ok({ files: [], links: [] })
+expect Store.unzip_plan("pkg/../evil\n", "Archive:  x\nZip file size: 1 bytes, number of entries: 1\n-rw-r--r--  2.0 unx 1 b- stor 80-Jan-01 00:00 pkg/../evil\n1 file, 1 byte uncompressed\n").is_err()
+expect Store.unzip_plan("pkg/dev\n", "Archive:  x\nZip file size: 1 bytes, number of entries: 1\ncrw-rw-rw-  2.0 unx 0 b- stor 80-Jan-01 00:00 pkg/dev\n1 file, 0 bytes uncompressed\n").is_err()
+expect Store.unzip_plan("pkg/tool\n", "Archive:  x\nZip file size: 1 bytes, number of entries: 1\n-rwxr-xr-x  2.0 unx 5 b- stor 80-Jan-01 00:00 pkg/other\n1 file, 5 bytes uncompressed\n").is_err()
+expect Store.unzip_plan("-link\n", "Archive:  x\nZip file size: 1 bytes, number of entries: 1\nlrwxrwxrwx  2.0 unx 5 b- stor 80-Jan-01 00:00 -link\n1 file, 5 bytes uncompressed\n").is_err()
+expect Store.unzip_link_problem("pkg/link", "pkg", "../dos/file.txt") == Ok({})
+expect Store.unzip_link_problem("pkg/escape", "pkg", "../../outside") == Err("it holds the link pkg/escape to ../../outside, outside the directory it is unpacked in")
+expect Store.unzip_link_problem("pkg/abs", "pkg", "/etc/passwd").is_err()
+expect Store.unzip_link_problem("pkg/ctrl", "pkg", "a\nb").is_err()

@@ -75,11 +75,27 @@ commit SHA, as changes are expected.
 
 ## Install
 
+Install `blueprint` with no Nix or Roc prerequisite:
+
+```sh
+# macOS and Linux
+curl --proto '=https' --tlsv1.2 -sSf https://lukewilliamboswell.github.io/roc-blueprint/install.sh | sh
+```
+
+```powershell
+# Windows PowerShell
+irm https://lukewilliamboswell.github.io/roc-blueprint/install.ps1 | iex
+```
+
 Each
 [release](https://github.com/lukewilliamboswell/roc-blueprint/releases/latest)
-attaches a `blueprint` binary for x86_64 Linux, arm64 Linux, Apple Silicon
-and Intel macOS, and x86_64 Windows, with SHA-256 sums in `blueprint.sha256` and build
-provenance in `roc-blueprint-provenance.sigstore.json`. It needs no Roc: it embeds
+attaches versioned `blueprint` binaries (`blueprint-<system>-<version>`, or
+`blueprint-x86_64-windows-<version>.exe` on Windows) for x86_64 Linux, arm64 Linux,
+Apple Silicon and Intel macOS, and x86_64 Windows, with SHA-256 sums in
+`blueprint.sha256`, build provenance in `roc-blueprint-provenance.sigstore.json`,
+and the `install.sh` / `install.ps1` installers. Once installed, switch between
+installed versions offline with `blueprint-install --use <version>` (or
+`blueprint-install -Use <version>` on Windows). It needs no Roc: it embeds
 the compiler that reads `Blueprint.roc` and installs it into its cache on first use. [Nix](https://nixos.org/download)
 with flakes enabled is needed for tools from a Nix package source and for
 sandboxed builds, and where it is installed `blueprint` also runs from the

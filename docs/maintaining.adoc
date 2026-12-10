@@ -100,9 +100,11 @@ the evaluation of a `Blueprint.roc` work too. Sandboxed builds, and so the
 
 One release holds the platform bundle, the roc-blueprint-core bundle it
 depends on, the standalone Roc SBOM reporting app as a source bundle and as
-a `blueprint-sbom-<system>` binary per system, the `blueprint` binaries, the
-checksums of both kinds of binary, the examples archive, the documentation
-archive and the manual. Each executable and Roc source bundle has
+a `blueprint-sbom-<system>-<version>` binary per system (with `.exe` on
+Windows), the `blueprint-<system>-<version>` binaries, the checksums of both
+kinds of binary in `blueprint.sha256`, the user-level installers (`install.sh`
+and `install.ps1`), the examples archive, the documentation archive and the
+manual. Each executable and Roc source bundle has
 artifact-bound SBOM sidecars: SPDX 3.0.1 (`.spdx.json`), SPDX 2.3
 (`.spdx-2.3.json`) and CycloneDX 1.7 (`.cdx.json`). It is made by
 `.github/workflows/release.yml`, run by hand from `main` with a version. Every
@@ -224,7 +226,7 @@ dist/notes.md` renders the notes as the release body with the real URLs, and
 adds what the release was built from: the Roc nightly and the Zig version, the
 roc-overlay revision and the hashes of the two official compiler archives,
 the flake's nixpkgs revision, the core bundle, the standalone SBOM tool as
-the `blueprint-sbom-<system>` binaries (the recommended way for CI to run
+the `blueprint-sbom-<system>-<version>` binaries (the recommended way for CI to run
 it) and as its app bundle URL, the Roc packages compiled into
 the CLI as `roc deps blueprint-cli/main.roc` resolves them, and the
 linker-input release with the SHA-256 of `link-inputs.lock.json`. It fails on
@@ -267,8 +269,9 @@ core bundle carrying the field is released with the platform that uses it.
 
 === The reporting tool: binaries and app bundle
 
-`scripts/build_release.roc` cross-builds `scripts/sbom.roc` as
-`blueprint-sbom-<system>` for every released system, beside the CLI
+`scripts/build_release.roc [VERSION]` cross-builds `scripts/sbom.roc` as
+`blueprint-sbom-<system>-<version>` (with `.exe` on Windows; unversioned in CI
+without `VERSION`) for every released system, beside the CLI
 binaries and in the same `blueprint.sha256`, after the CLI's lines. The
 product compiler builds it, so like the smoke program it names no `roc`
 field in its header (`product_built` in `scripts/src/StaticChecks.roc`);
@@ -313,24 +316,22 @@ of that type's identity, so the two versions move together.
 
 === Asset names other repositories depend on
 
-The names of the binaries and of their checksum file are a contract.
-roc-automation's
-https://lukewilliamboswell.github.io/roc-automation/actions.html#setup-blueprint[`setup-blueprint`]
-action downloads `blueprint-x86_64-linux`, `blueprint-aarch64-linux`,
-`blueprint-aarch64-darwin`, `blueprint-x86_64-darwin` and
-`blueprint-x86_64-windows.exe` from the release a caller names, exactly as
-published. Callers copy the SHA-256 values from `blueprint.sha256`.
-Renaming an asset, archiving the binaries or changing the checksum file breaks
-every caller. `scripts/release_assets.roc` fails the build unless exactly
-those six names and the five `blueprint-sbom-<system>` binaries are
-present, and the publish job checks again before it uploads. A binary for
-another system is an addition; it does not change these.
+The names of the binaries, their checksum file and the installers are a contract.
+Native executables carry the release tag before any `.exe` extension:
+`blueprint-x86_64-linux-<version>`, `blueprint-aarch64-linux-<version>`,
+`blueprint-aarch64-darwin-<version>`, `blueprint-x86_64-darwin-<version>` and
+`blueprint-x86_64-windows-<version>.exe`, followed by the matching
+`blueprint-sbom-<system>-<version>[.exe]` binaries. Callers verify or copy
+SHA-256 digests from `blueprint.sha256`. `install.sh` and `install.ps1` are
+attached to each release and served on the documentation site.
+`scripts/release_assets.roc` fails the build unless all ten native executables,
+`blueprint.sha256` and both installers are present, and the publish job checks
+again before it uploads. A binary for another system is an addition; it does
+not change these.
 
 `blueprint.sha256` lists the five CLI binaries first, then the five SBOM
-tool binaries. The setup action never reads the file: it admits
-`blueprint-<system>` by a digest reviewed into its own `releases.json`, so
-the lines that follow the CLI's are safe for it, and a maintainer copying
-digests takes the line of the binary's name. The CLI's lines keep their
+tool binaries. Callers reading digests by filename keep working when new
+targets are added after existing lines. The CLI's lines keep their
 order and place.
 
 The platform bundle is the one `.tar.zst` asset named by its hash alone, and
@@ -362,7 +363,7 @@ For example, after downloading a release's binary and checksum file:
 [source,sh]
 ----
 sha256sum --ignore-missing -c blueprint.sha256
-gh attestation verify ./blueprint-aarch64-darwin \
+gh attestation verify ./blueprint-aarch64-darwin-<version> \
   --repo lukewilliamboswell/roc-blueprint \
   --signer-workflow lukewilliamboswell/roc-blueprint/.github/workflows/release.yml \
   --source-ref refs/heads/main \
@@ -416,8 +417,8 @@ If you change the weaver URL, update `rocPackages` in `flake.nix` to match.
 == Validate Windows releases
 
 `zig build` builds `targets/x64win/host.lib`; the platform bundle carries it
-and the verified Windows linker inputs. `scripts/build_release.roc` builds
-`blueprint-x86_64-windows.exe` and its smoke program. The `no-nix` CI job checks
+and the verified Windows linker inputs. `scripts/build_release.roc <version>` builds
+`blueprint-x86_64-windows-<version>.exe` and its smoke program. The `no-nix` CI job checks
 compiler installation, lock updates, requirements and a basic-cli program on
 Windows Server.
 
