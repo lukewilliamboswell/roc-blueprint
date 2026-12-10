@@ -48,7 +48,7 @@ import "compiler-version" as compiler_version : Str
 import "compiler-archive" as compiler_archive : List(U8)
 
 version : Str
-version = "0.15.0-rc.2"
+version = "0.15.0"
 
 ## The providers a request may be planned with. This is the only reference to
 ## a concrete provider: everything else uses the Provider contract
@@ -1067,8 +1067,8 @@ fetch_programs! = |steps| {
 source_is_embedded_compiler : Str, Str -> Bool
 source_is_embedded_compiler = |sha256, system| Bootstrap.compiler(compiler_version.trim(), system).map_ok(|program| program.sha256 == sha256) ?? False
 
-expect source_is_embedded_compiler("ff7f389c0875ad9bea66547f98036c2953f980f67e5ec0d456184a8d1cdfad28", "x86_64-linux")
-expect !source_is_embedded_compiler("ff7f389c0875ad9bea66547f98036c2953f980f67e5ec0d456184a8d1cdfad28", "aarch64-darwin")
+expect source_is_embedded_compiler("c48660824bd37b7c5486a802362c072e2c21c2d7afd33b2ae38bd3a9d0d758cf", "x86_64-linux")
+expect !source_is_embedded_compiler("c48660824bd37b7c5486a802362c072e2c21c2d7afd33b2ae38bd3a9d0d758cf", "aarch64-darwin")
 expect !source_is_embedded_compiler("different bytes", "x86_64-linux")
 
 ## One consumer-owned executor for standalone requests and workflow steps.
