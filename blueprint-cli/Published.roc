@@ -47,6 +47,56 @@ Published := [].{
 		}
 	}
 
+	## Where a release repository says which of its releases is the latest:
+	## `https://github.com/<owner>/<repo>` is described by GitHub's releases
+	## API, and the same on the loopback address by the same server.
+	Latest : { api : Str, repository : Str }
+
+	latest : Str -> Try(Latest, [NotARepository])
+	latest = |url| {
+		(api, rest) = if url.starts_with("https://github.com/") {
+			("https://api.github.com", url.drop_prefix("https://github.com/"))
+		} else if Download.loopback(url) {
+			server = Download.origin(url)
+			(server, url.drop_prefix("${server}/"))
+		} else {
+			return Err(NotARepository)
+		}
+		match rest.split_on("/") {
+			[owner, repo] if !owner.is_empty() and !repo.is_empty() => Ok({ api: "${api}/repos/${owner}/${repo}/releases/latest", repository: "${owner}/${repo}" })
+			_ => Err(NotARepository)
+		}
+	}
+
+	## The tag a description of a release names.
+	tag_of : Str -> Try(Str, [Unreadable])
+	tag_of = |text| {
+		parsed : Try({ tag_name : Str }, _)
+		parsed = Json.parse(text)
+		match parsed {
+			Ok({ tag_name }) if !tag_name.is_empty() and !tag_name.contains("/") => Ok(tag_name)
+			_ => Err(Unreadable)
+		}
+	}
+
+	## The tag of a repository's latest release, as its host says now. Unlike
+	## a published digest there is nothing to fall back to: the tag is the
+	## pin Resolve chooses, so a refusal stops the update with its reason.
+	ask_latest! : Latest => Try(Str, Str)
+	ask_latest! = |asked|
+		match Download.asked!(asked.api, [("User-Agent", "blueprint"), ("Accept", "application/vnd.github+json")]) {
+			Ok(bytes) =>
+				match Str.from_utf8(bytes) {
+					Ok(text) => tag_of(text).map_err(|_| "the answer from ${asked.api} does not name a release's tag")
+					Err(_) => Err("the answer from ${asked.api} is not text")
+				}
+
+			Err({ status, reason }) => {
+				limited = if (status == 403 or status == 429) " GitHub answers 60 such requests an hour from one address when no token is sent, and blueprint sends none." else ""
+				Err("could not ask ${asked.api} for the latest release of ${asked.repository}: ${reason}.${limited}")
+			}
+		}
+
 	## The SHA-256 and length a release's description gives for one of its
 	## assets. `NotPublished`: the release does not list the asset, or lists
 	## it with no SHA-256, as GitHub does for an asset uploaded before it
@@ -170,3 +220,10 @@ expect {
 		and !Published.notice(asked, 0, "could not reach https://api.github.com/x (3 attempts)").contains("60 such requests")
 		and Published.notice(asked, 500, "x").contains("computed by downloading each of them instead")
 }
+
+# A repository's latest release is asked of its releases API, on GitHub or on
+# the loopback server that serves a test.
+expect Published.latest("https://github.com/roc-lang/nightlies") == Ok({ api: "https://api.github.com/repos/roc-lang/nightlies/releases/latest", repository: "roc-lang/nightlies" })
+expect Published.latest("http://127.0.0.1:4000/owner/tool") == Ok({ api: "http://127.0.0.1:4000/repos/owner/tool/releases/latest", repository: "owner/tool" })
+expect ["https://example.org/owner/tool", "https://github.com/owner", "https://github.com/owner/tool/releases", ""].all(|url| Published.latest(url) == Err(NotARepository))
+expect Published.tag_of(described) == Ok("1.0") and Published.tag_of("{}") == Err(Unreadable) and Published.tag_of("{\"tag_name\": \"../x\"}") == Err(Unreadable)

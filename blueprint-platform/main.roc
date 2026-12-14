@@ -92,9 +92,29 @@ or_crash = |result|
 		Err(error) => crash "Invalid Blueprint.roc: ${error}"
 	}
 
+## The CLI passes the releases Blueprint.lock pins as `--release NAME
+## REPOSITORY TAG`, each three arguments after the flag. With none, the Spec
+## is the one checked as the configuration compiled.
 main_for_host! : List(Str) => I32
-main_for_host! = |_args|
-	match Host.stdout_line!(Str.drop_suffix(rendered, "\n")) {
+main_for_host! = |args| {
+	text = match Lower.release_pins(args.drop_first(1)) {
+		Ok([]) => rendered
+		Ok(pins) =>
+			match Lower.lower_pinned(config, pins) {
+				Ok(spec) => spec.to_str()
+				Err(error) => {
+					_ = Host.stderr_line!("Invalid Blueprint.roc with the releases Blueprint.lock pins: ${error}")
+					return 1
+				}
+			}
+
+		Err(BadArguments(message)) => {
+			_ = Host.stderr_line!(message)
+			return 2
+		}
+	}
+	match Host.stdout_line!(Str.drop_suffix(text, "\n")) {
 		Ok({}) => 0
 		Err(_) => 1
 	}
+}

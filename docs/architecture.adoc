@@ -163,7 +163,7 @@ interpret opaque provider identities or compare them across providers.
 [cols="1,3,3",options="header"]
 |===
 | Stage | Input | Responsibility
-| Evaluate | Blueprint | Produce and validate the Spec without effects.
+| Evaluate | Blueprint, and the release tags the Lock pins | Produce and validate the Spec without effects.
 | Resolve | Spec, previous Lock and source responses | Explicitly select dependency pins and record verification evidence.
 | Fetch | Lock | Obtain and verify the pinned bytes without changing authority.
 | Realise | Pinned inputs and declared environment | Materialize tools and activation data.
@@ -398,6 +398,11 @@ another provider's native data.
 * Core-managed downloads, Roc packages, expected host tools, tasks and
   workflows of tasks run on every supported system, including Windows,
   without any provider.
+* The core resolves the release of a `FetchLatest` program itself: Resolve
+  asks the release repository for its latest release and pins the tag in the
+  Lock, and Evaluate is given the pinned tags, so every stage after Resolve
+  sees fixed downloads. GitHub release repositories are the only kind
+  asked.
 * `blueprint env` renders an environment's Activation for a shell, for
   GitHub Actions or as JSON. No other presenter ships.
 * Blueprint's own store holds verified downloads; it is not yet an executor.

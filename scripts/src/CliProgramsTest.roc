@@ -931,6 +931,49 @@ updating! = |test, idle, given| {
 		unlisted.code == 0 and !unlisted.stderr.contains("could not ask") and how(locked!(differing)?) == computed,
 		"with no release to ask about, the downloads were not all hashed (code ${unlisted.code.to_str()}):\n${unlisted.stderr}",
 	)?
+	# A program whose release update chooses: the latest release the
+	# repository names is pinned with the address it was read from, and its
+	# downloads are those the recipe gives for that tag. Until then a run says
+	# which update pins it; a later update moves the pin when the repository
+	# names a newer release; one whose question is refused changes nothing.
+	latest_api = idle.url("repos/owner/tool/releases/latest")
+	newest = |tag| described([{ name: "tool-${system}", size: given.stub.len(), sha256: tool_sha }]).replace_each("\"tag_name\": \"1.0\"", "\"tag_name\": \"${tag}\"").to_utf8()
+	following = [
+		"Name(\"following\"),",
+		"Systems([\"${system}\"]),",
+		"Environment(\"dev\", [Programs([FetchLatest(\"tool\", { repository: \"${idle.url("owner/tool")}\", recipe: |tag| |sys| File(\"${idle.url("owner/tool/releases/download")}/\${tag}/tool-\${sys.to_str()}\") })])]),",
+		"Task(\"tool\", [Use(\"dev\"), Run([\"tool\"])]),",
+	]
+	empty_store!(test)?
+	follows = project!(test, "follows", following)?
+	unpinned_run = invoke!(test, refusing, follows, ["run", "tool"], 1, [])?
+	CliHarness.contains!(unpinned_run.stderr, "Blueprint.lock pins no release of program tool; run blueprint update tool", "run of a release program before any update")?
+	at_one = idle.with_route("repos/owner/tool/releases/latest", newest("1.0")).with_route("owner/tool/releases/download/1.0/tool-${system}", given.stub)
+	first_pin = command!(test, at_one, follows, ["update"], bare)?
+	CliHarness.check!(first_pin.code == 0 and occurrences(first_pin.stderr, "blueprint: asking ${latest_api} for the latest release of owner/tool") == 1, "update of a release program did not ask for the latest release once (code ${first_pin.code.to_str()}):\n${first_pin.stderr}")?
+	pinned_text = Path.read_utf8!(Path.utf8("${follows}/Blueprint.lock"))?
+	pinned_lock = Lock.parse(pinned_text) ?? return Script.fail!("not a Lock:\n${pinned_text}")
+	CliHarness.check!(
+		pinned_lock.releases == [{ name: "tool", repository: idle.url("owner/tool"), tag: "1.0", witness: latest_api }]
+			and pinned_lock.fetched.map(|entry| (entry.system, entry.urls, entry.sha256)) == [(system, [idle.url("owner/tool/releases/download/1.0/tool-${system}")], tool_sha)],
+		"the lock does not pin the latest release and the downloads its tag names:\n${pinned_text}",
+	)?
+	at_two = idle.with_route("repos/owner/tool/releases/latest", newest("2.0")).with_route("owner/tool/releases/download/2.0/tool-${system}", given.page)
+	moved_pin = command!(test, at_two, follows, ["update", "tool"], bare)?
+	moved_text = Path.read_utf8!(Path.utf8("${follows}/Blueprint.lock"))?
+	moved_pin_lock = Lock.parse(moved_text) ?? return Script.fail!("not a Lock:\n${moved_text}")
+	CliHarness.check!(
+		moved_pin.code == 0 and moved_pin_lock.releases.map(|entry| entry.tag) == ["2.0"]
+			and moved_pin_lock.fetched.map(|entry| (entry.urls, entry.sha256)) == [([idle.url("owner/tool/releases/download/2.0/tool-${system}")], page_sha)],
+		"update tool did not move the pin and its downloads to the newer release (code ${moved_pin.code.to_str()}):\n${moved_pin.stderr}${moved_text}",
+	)?
+	refused_pin = command!(test, idle.with_route("owner/tool/releases/download/2.0/tool-${system}", given.page).with_status("repos/owner/tool/releases/latest", "403 Forbidden"), follows, ["update", "tool"], bare)?
+	CliHarness.check!(
+		refused_pin.code == 1 and refused_pin.stderr.contains("could not ask ${latest_api} for the latest release of owner/tool: HTTP 403") and Path.read_utf8!(Path.utf8("${follows}/Blueprint.lock"))? == moved_text,
+		"a refused question about the latest release did not stop the update, or changed the lock (code ${refused_pin.code.to_str()}):\n${refused_pin.stderr}",
+	)?
+	Script.pass!("FetchLatest: a run before update says which update pins it; update pins the latest release and its downloads, moves both when a newer release is named, and stops on a refused question")?
+
 	# A system the publisher has no download for: the failure says how
 	# Blueprint.roc states that, and nothing is written.
 	empty_store!(test)?

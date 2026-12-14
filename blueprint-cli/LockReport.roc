@@ -13,7 +13,9 @@ LockReport := [].{
 		if json {
 			return LockSnapshot.to_json(snapshot).map_err(LockSnapshot.describe)
 		}
+		releases = lock.releases.keep_if(|entry| names.is_empty() or names.contains(entry.name))
 		lines = snapshot.sources.map(|entry| "source ${entry.name} [${entry.provider}] ${entry.rev} ${entry.content_identity}")
+			.concat(releases.map(|entry| "release ${entry.name} [${entry.repository}] ${entry.tag}"))
 			.concat(snapshot.fetched.map(|entry| "program ${entry.name} [${entry.system}] ${entry.content_identity}"))
 		Ok(Str.join_with(lines, "\n").concat("\n"))
 	}

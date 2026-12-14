@@ -47,6 +47,17 @@ Recipes :: [].{
 	roc_nightly : NightlyTag -> (System -> Config.Download)
 	roc_nightly = |nightly| |system| roc_archive(Nightly(nightly.to_str()), system)
 
+	## The latest Roc nightly, as `FetchLatest("roc", Recipes.roc_latest_nightly)`:
+	## `blueprint update roc` pins the newest release of
+	## [roc-lang/nightlies](https://github.com/roc-lang/nightlies/releases)
+	## in Blueprint.lock, and `roc_nightly` gives its downloads. A tag that is
+	## not a nightly's gives none.
+	roc_latest_nightly : Config.Release
+	roc_latest_nightly = {
+		repository: Url.assembled("https://github.com/roc-lang/nightlies"),
+		recipe: |tag| |system| if (NightlyTag.valid(tag)) roc_archive(Nightly(tag), system) else Unavailable,
+	}
+
 	## A numbered Roc compiler release from roc-lang/roc, such as "0.1.0".
 	## Keep the complete archive beside the compiler, including the macOS
 	## linker inputs. Systems without a Roc release asset are unavailable.
@@ -137,3 +148,9 @@ expect
 expect shown(Recipes.file("https://example.org/releases/1.0/tool-{system}")("aarch64-darwin")) == "File https://example.org/releases/1.0/tool-aarch64-darwin"
 expect shown(Recipes.file("https://example.org/{os}/tool-{arch}")("x86_64-windows")) == "File https://example.org/windows/tool-x86_64"
 expect shown(Recipes.file("https://example.org/tool")("riscv64-freebsd")) == "File https://example.org/tool"
+
+# The latest nightly's recipe is roc_nightly's for a nightly's tag, and answers
+# nothing for any other tag.
+expect shown((Recipes.roc_latest_nightly.recipe)("nightly-2026-10-04-130536d")("x86_64-linux")) == shown(october("x86_64-linux"))
+expect shown((Recipes.roc_latest_nightly.recipe)("v1.0")("x86_64-linux")) == "Unavailable"
+expect Recipes.roc_latest_nightly.repository.to_str() == "https://github.com/roc-lang/nightlies"
