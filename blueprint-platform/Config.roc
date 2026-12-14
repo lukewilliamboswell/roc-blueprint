@@ -46,7 +46,20 @@ Config :: [].{
 	## the programs its `Programs` lists. One that several environments share
 	## is an ordinary binding, `roc_stable = Fetch(...)`, or is inherited
 	## with `Extend`; the same name always means the same downloads.
-	Program : [Fetch(ProgramName, (System -> Download))]
+	##
+	## `FetchLatest(name, release)` is a program whose release `blueprint
+	## update` chooses: the latest release of `release.repository`, which
+	## Blueprint.lock then pins. The configuration is evaluated with the
+	## pinned tag, and `release.recipe` turns it into the recipe of a `Fetch`.
+	## Until the Lock pins a release the program has no downloads, and an
+	## environment that lists it says to run `blueprint update`.
+	Program : [Fetch(ProgramName, (System -> Download)), FetchLatest(ProgramName, Release)]
+
+	## Where a `FetchLatest` program's releases are published, and the recipe
+	## of each: a function from a release's tag to a `Fetch` recipe. The tag
+	## comes from the release repository, so a recipe checks it and answers
+	## `Unavailable` for one it does not recognise.
+	Release : { repository : Url, recipe : (Str -> (System -> Download)) }
 
 	## What a recipe answers for one System. `File(url)` is the program
 	## itself. `Archive(url, format, member)` is an archive that is unpacked

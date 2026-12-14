@@ -109,7 +109,7 @@ and `Expect` occur at most once each:
 | Released Roc bundle URLs to have in place before anything runs, so Roc programs in the environment resolve them without downloading; see <<roc-packages>>.
 
 | `Programs(List(Program))`
-| The programs the environment has on `PATH` that are downloaded, each a `Fetch(ProgramName, recipe)`; see <<fetch-a-program>>.
+| The programs the environment has on `PATH` that are downloaded, each a `Fetch(ProgramName, recipe)` or a `FetchLatest(ProgramName, release)`; see <<fetch-a-program>> and <<follow-the-latest-release>>.
 
 | `Expect(List(ProgramName))`
 | Programs the machine must already have on `PATH`; see <<expect-a-tool-on-the-machine>>.
@@ -271,6 +271,49 @@ Environment("dev", [
 	Programs([Fetch("tool", |system| File("https://example.org/releases/1.0/tool-${system}"))]),
 ]),
 ----
+
+[[follow-the-latest-release]]
+=== Follow the latest release
+
+`FetchLatest(name, release)` is a program whose release `blueprint update`
+chooses: the latest one its repository publishes. `Blueprint.lock` pins that
+release's tag, and every command evaluates `Blueprint.roc` with the pinned
+tag, so the program's downloads stay fixed until the next update.
+
+[source,roc]
+----
+app [config] { pf: platform "<the platform URL of a release>" }
+
+import pf.Recipes
+
+config = [
+	Name("my-project"),
+	Environment("dev", [Programs([FetchLatest("roc", Recipes.roc_latest_nightly), Fetch("roc-stable", Recipes.roc_release("0.1.0"))])]),
+]
+----
+
+`release` is a record of the release repository's URL and a recipe for each
+release: `{ repository : Url, recipe : Str -> (System -> Download) }`. The
+recipe is given the pinned tag and answers as a `Fetch` recipe does. The tag
+comes from the repository, so a recipe checks it and answers `Unavailable`
+for one it does not recognise. Only `+https://github.com/<owner>/<repo>+` is
+asked for its latest release.
+
+`Recipes.roc_latest_nightly`::
+The newest release of
+https://github.com/roc-lang/nightlies/releases[roc-lang/nightlies], with the
+downloads `Recipes.roc_nightly` gives for its tag.
+
+`blueprint update` and `blueprint update <name>` ask the repository for its
+latest release and pin it, then record the digests of that release's
+downloads. An update that names other programs or inputs keeps the pinned
+release. Until a release is pinned, a task that needs the program says
+`Blueprint.lock pins no release of program <name>; run blueprint update
+<name>`. A refused question stops the update and changes nothing:
+the latest tag is the pin, and nothing else supplies it.
+
+`blueprint lock show <name>` prints the pinned release as `release <name>
+[<repository>] <tag>` before the program's digests.
 
 === Share a program between environments
 

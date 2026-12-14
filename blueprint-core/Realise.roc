@@ -18,7 +18,7 @@ Realise :: [].{
 	## `explicit-sources` is the Core's own: a Spec that requires it declares
 	## every source its tools name, and none is added to it.
 	features : List(Str)
-	features = ["explicit-sources", "source-files", "programs", "expects"]
+	features = ["explicit-sources", "source-files", "programs", "expects", "releases"]
 
 	## The ordered steps of one request on a System, or everything that
 	## stops it. Every task and build of a workflow is planned before a
@@ -296,6 +296,7 @@ Realise :: [].{
 	supply : Str, Str, Project.Use, Str, Authority -> { operations : List(Steps.Operation), problems : List(Str) }
 	supply = |subject, environment, use, system, authority| {
 		var $problems = use.unavailable.map(|name| "${subject}: program ${name} is not available for ${system} (its recipe answers Unavailable)")
+			.concat(use.unpinned.map(|name| "${subject}: Blueprint.lock pins no release of program ${name}; run blueprint update ${name}"))
 		var $programs = []
 		# Without a Lock there is no digest to give, and nothing to say yet.
 		resolved = match authority {
@@ -874,7 +875,7 @@ expect Realise.requirements(sample, "x86_64-linux", ["absent", "hello", "gone"],
 expect Realise.requirements(sample, "riscv64-linux", [], [stub]) == Err(["target riscv64-linux is not declared by the project"])
 expect Realise.requirements(sample, "x86_64-linux", ["unpinned"], [stub]).map_ok(|needs| needs.tasks.map(|entry| entry.tools)) == Ok([["nix#coreutils"]])
 
-expect Realise.features == ["explicit-sources", "source-files", "programs", "expects"]
+expect Realise.features == ["explicit-sources", "source-files", "programs", "expects", "releases"]
 
 # Before a Lock is read, a request is refused for whatever the Spec alone
 # shows, the provider's own refusal included, and for nothing the Lock says.

@@ -41,15 +41,41 @@ Lower :: [].{
 	}
 
 	## A program an environment lists: its command name and the function that
-	## says, for a System, where it is downloaded from.
-	Recipe : { name : Str, recipe : (System -> Config.Download) }
+	## says, for a System, where it is downloaded from, or, for a
+	## `FetchLatest`, where its releases are and the recipe of each.
+	Recipe : { name : Str, recipe : [Fixed((System -> Config.Download)), Latest(Config.Release)] }
+
+	## A release Blueprint.lock pins: the program, its release repository and
+	## the tag chosen for it. The CLI passes these when it evaluates the
+	## configuration.
+	Pin : { name : Str, repository : Str, tag : Str }
 
 	## Explicit target defaults; never inferred from the compiling host.
 	default_systems : List(System)
 	default_systems = ["x86_64-linux", "aarch64-linux", "x86_64-darwin", "aarch64-darwin"]
 
+	## The release pins the CLI passes when it evaluates the configuration:
+	## `--release NAME REPOSITORY TAG`, each pin three arguments, after an
+	## optional `--`.
+	release_pins : List(Str) -> Try(List(Lower.Pin), [BadArguments(Str)])
+	release_pins = |args|
+		match args {
+			[] => Ok([])
+			["--", .. as rest] => release_pins(rest)
+			["--release", name, repository, tag, .. as rest] => Ok([{ name, repository, tag }].concat(release_pins(rest)?))
+			_ => Err(BadArguments("expected --release NAME REPOSITORY TAG, each pin three arguments: ${Str.join_with(args, " ")}"))
+		}
+
 	lower : List(Config.Setting) -> Try(Spec, Str)
-	lower = |settings| {
+	lower = |settings| lower_pinned(settings, [])
+
+	## Lower with the releases Blueprint.lock pins. A `FetchLatest` program
+	## whose release is pinned lowers to the downloads its recipe gives for
+	## the tag; one with no pin lowers to a release with an empty tag and no
+	## downloads. A pin for a program that is not declared, or for another
+	## repository, is ignored: Blueprint.roc moved on, and update repins.
+	lower_pinned : List(Config.Setting), List(Pin) -> Try(Spec, Str)
+	lower_pinned = |settings, pins| {
 		initial : Acc
 		initial = { resolvers: [], executors: [], build_executors: [], source_files: [], names: [], systems: [], sources: [], inputs: [], environments: [], system_tools: [], commands: [], configured_tools: [], roc_packages: [], recipes: [], environment_programs: [], expects: [], shells: [], tasks: [], build_sources: [], builds: [], build_files: [], workflows: [], extensions: [], raw: [] }
 		acc = settings.fold(Ok(initial), |result, setting| add(result?, setting))?
@@ -63,7 +89,8 @@ Lower :: [].{
 			[one] => one
 			_ => return Err("DuplicateSystems: declare Systems at most once")
 		}
-		programs = fetched(acc.recipes, Project.unique(systems))?
+		{ fixed, releases } = pinned(acc.recipes, pins)?
+		programs = fetched(fixed, Project.unique(systems))?
 		# `explicit-sources` is always there: a consumer from before sources
 		# were explicit would give this Spec a source it does not declare, and
 		# must refuse it by name instead.
@@ -82,12 +109,13 @@ Lower :: [].{
 				.concat(if (acc.roc_packages.is_empty()) [] else ["roc-packages"])
 				.concat(if (programs.is_empty() and acc.environment_programs.is_empty()) [] else ["programs"])
 				.concat(if (acc.expects.is_empty()) [] else ["expects"])
+				.concat(if (releases.is_empty()) [] else ["releases"])
 		lowered = Spec.{
 			resolvers: acc.resolvers,
 			executors: acc.executors,
 			build_executors: acc.build_executors,
 			source_files: acc.source_files,
-			format: Spec.current_format,
+			format: if (releases.is_empty()) Spec.current_format else Spec.releases_format,
 			name,
 			requires_,
 			systems: systems.map(|system| system.to_str()),
@@ -100,6 +128,7 @@ Lower :: [].{
 			roc_packages: acc.roc_packages,
 			programs,
 			environment_programs: acc.environment_programs,
+			releases,
 			expects: acc.expects,
 			shells: acc.shells,
 			tasks: acc.tasks,
@@ -204,7 +233,42 @@ Lower :: [].{
 	## recipes under one name are compared by what they answer for the
 	## declared Systems. Two that differ only for a System the project does
 	## not declare are taken for the same program.
-	fetched : List(Recipe), List(System) -> Try(List(Spec.Program), Str)
+	## Turn each `FetchLatest` into the recipe its pinned tag gives, and say
+	## which releases the Spec declares. One name is one program: two
+	## `FetchLatest` under one name must name the same repository.
+	pinned : List(Recipe), List(Pin) -> Try({ fixed : List({ name : Str, recipe : (System -> Config.Download) }), releases : List(Spec.Release) }, Str)
+	pinned = |recipes, pins| {
+		var $fixed = []
+		var $releases = []
+		for entry in recipes {
+			match entry.recipe {
+				Fixed(recipe) => {
+					$fixed = $fixed.append({ name: entry.name, recipe })
+				}
+				Latest(release) => {
+					repository = release.repository.to_str()
+					match $releases.find_first(|known| known.name == entry.name) {
+						Ok(known) => if known.repository != repository {
+							return Err("two different programs are named ${entry.name}: their releases come from ${known.repository} and ${repository}")
+						}
+						Err(_) => {
+							tag = pins.find_first(|pin| pin.name == entry.name and pin.repository == repository).map_ok(|pin| pin.tag) ?? ""
+							$releases = $releases.append({ name: entry.name, repository, tag })
+						}
+					}
+					match pins.find_first(|pin| pin.name == entry.name and pin.repository == repository) {
+						Ok(pin) => {
+							$fixed = $fixed.append({ name: entry.name, recipe: (release.recipe)(pin.tag) })
+						}
+						Err(_) => {}
+					}
+				}
+			}
+		}
+		Ok({ fixed: $fixed, releases: $releases })
+	}
+
+	fetched : List({ name : Str, recipe : (System -> Config.Download) }), List(System) -> Try(List(Spec.Program), Str)
 	fetched = |recipes, systems| {
 		var $programs = []
 		var $known = []
@@ -325,7 +389,8 @@ Lower :: [].{
 							programs.map(
 								|program|
 									match program {
-										Fetch(command, recipe) => { name: command.to_str(), recipe }
+										Fetch(command, recipe) => { name: command.to_str(), recipe: Fixed(recipe) }
+										FetchLatest(command, release) => { name: command.to_str(), recipe: Latest(release) }
 									},
 							),
 						),
@@ -681,3 +746,36 @@ expect Lower.lower([Name("unowned"), Environment("build", []), Executor("native"
 expect Lower.lower([Name("owned"), Packages("nix", From(NixPackages("github:NixOS/nixpkgs/nixos-unstable"))), Input("roc", "github:roc-lang/roc-overlay"), Input("utils", "github:numtide/flake-utils"), Environment("dev", [Overlays(["roc"])])]).map_ok(|spec| spec.resolvers) == Ok([{ provider: "nix", inputs: ["roc", "utils"] }])
 expect Lower.lower([Name("merged"), Packages("nix", From(NixPackages("github:NixOS/nixpkgs/nixos-unstable"))), Resolver("nix", ["roc"]), Input("roc", "github:roc-lang/roc-overlay"), Input("utils", "github:numtide/flake-utils"), Environment("dev", [Overlays(["roc"])])]).map_ok(|spec| spec.resolvers) == Ok([{ provider: "nix", inputs: ["roc", "utils"] }])
 expect Lower.lower([Name("elsewhere"), Resolver("fixture", ["assets"]), Environment("build", []), Executor("native", Adapter("fixture", "")), Source("assets", "path:./assets"), Build("app", [Execute("native"), Use("build"), Inputs(["assets"]), Run(["build"]), Output("out")])]).map_ok(|spec| spec.resolvers) == Ok([{ provider: "fixture", inputs: ["assets"] }])
+
+expect Lower.release_pins([]) == Ok([]) and Lower.release_pins(["--"]) == Ok([])
+expect Lower.release_pins(["--release", "roc", "https://github.com/roc-lang/nightlies", "nightly-2026-12-13-baadc6a"]) == Ok([{ name: "roc", repository: "https://github.com/roc-lang/nightlies", tag: "nightly-2026-12-13-baadc6a" }])
+expect Lower.release_pins(["--release", "roc"]).is_err() and Lower.release_pins(["roc"]).is_err()
+
+following : List(Config.Setting)
+following = [
+	Name("following"),
+	Systems(["x86_64-linux"]),
+	Environment("dev", [Programs([FetchLatest("roc", Recipes.roc_latest_nightly)])]),
+]
+
+nightlies : Str
+nightlies = "https://github.com/roc-lang/nightlies"
+
+# With no pin a release program is declared and has no downloads; with one it
+# has the downloads its recipe gives for the tag. Only then is the Spec minor 1.
+expect match Lower.lower(following) {
+	Ok(spec) => spec.releases == [{ name: "roc", repository: nightlies, tag: "" }] and spec.programs == [] and spec.requires_.contains("releases") and spec.format == Spec.releases_format
+	Err(_) => False
+}
+expect match Lower.lower_pinned(following, [{ name: "roc", repository: nightlies, tag: "nightly-2026-10-04-130536d" }]) {
+	Ok(spec) => spec.releases == [{ name: "roc", repository: nightlies, tag: "nightly-2026-10-04-130536d" }] and spec.programs.map(|program| program.urls) == [["https://github.com/roc-lang/nightlies/releases/download/nightly-2026-10-04-130536d/roc_nightly-linux_x86_64-2026-10-04-130536d.tar.gz"]]
+	Err(_) => False
+}
+
+# A pin for another repository is not this program's, and a tag the recipe
+# does not recognise gives no downloads.
+expect Lower.lower_pinned(following, [{ name: "roc", repository: "https://github.com/example/fork", tag: "nightly-2026-10-04-130536d" }]).map_ok(|spec| spec.releases.map(|release| release.tag)) == Ok([""])
+expect Lower.lower_pinned(following, [{ name: "roc", repository: nightlies, tag: "v1.0" }]) == Err("Fetch roc: its recipe answers Unavailable for every declared system (x86_64-linux)")
+
+# One name is one program: two releases of it from different repositories are refused.
+expect Lower.lower([Name("two"), Systems(["x86_64-linux"]), Environment("a", [Programs([FetchLatest("roc", Recipes.roc_latest_nightly)])]), Environment("b", [Programs([FetchLatest("roc", { ..Recipes.roc_latest_nightly, repository: Url.assembled("https://github.com/example/fork") })])])]) == Err("two different programs are named roc: their releases come from https://github.com/roc-lang/nightlies and https://github.com/example/fork")

@@ -29,6 +29,12 @@ import Value
 ##   redirect, and the address a published digest was read from. Programs
 ##   are not part of `intent`: each entry carries its URLs, so one program
 ##   whose URLs changed is stale alone.
+## - `releases` — one entry per program whose release Resolve chose: `{ name,
+##   repository, tag, witness }`, the release repository's URL, the tag it
+##   chose and the address of the description it read the tag from. The
+##   tag is what Blueprint.roc's recipe is given when the configuration is
+##   evaluated; the program's `fetched` entries then hold the digests of the
+##   downloads that tag names.
 Lock := {
 	format : { major : U64, minor : U64 },
 	intent : {
@@ -41,6 +47,7 @@ Lock := {
 	sources : List({ name : Str, provider : Str, ref : Str, rev : Str, digest : Str }),
 	hints : List({ provider : Str, value : Value }),
 	fetched : List({ name : Str, system : Str, urls : List(Str), sha256 : Str, size : U64, obtained : [Computed, Published, Both, Unstated], served : List(Str), witness : Str }),
+	releases : List({ name : Str, repository : Str, tag : Str, witness : Str }) ?? [],
 }.{
 	is_eq : _
 	encoder_for : _
@@ -48,6 +55,9 @@ Lock := {
 	Format : { major : U64, minor : U64 }
 	Source : { name : Str, provider : Str, ref : Str, rev : Str, digest : Str }
 	Hint : { provider : Str, value : Value }
+
+	## The release Resolve chose for a program (see `releases`).
+	Release : { name : Str, repository : Str, tag : Str, witness : Str }
 
 	## One program's download on one System. `served`: the hosts that served
 	## the bytes Resolve hashed, after any redirect, sorted, each once; none
@@ -246,8 +256,19 @@ Lock := {
 	current_format : Format
 	current_format = { major: 2, minor: 0 }
 
+	## The format a lock is written in: minor 1 adds `releases`, so a lock
+	## that holds none stays minor 0 and an existing lock does not change.
+	format_for : Lock -> Format
+	format_for = |lock| if (lock.releases.is_empty()) current_format else { major: current_format.major, minor: 1 }
+
 	to_str : Lock -> Str
-	to_str = |lock| Str.concat(Sexpr.to_str(lock), "\n")
+	to_str = |lock|
+		# A lock with no releases is written as one from before them.
+		if lock.releases.is_empty() {
+			Str.concat(Sexpr.to_str({ format: lock.format, intent: lock.intent, sources: lock.sources, hints: lock.hints, fetched: lock.fetched }), "\n")
+		} else {
+			Str.concat(Sexpr.to_str(lock), "\n")
+		}
 
 	## Parse the version header before interpreting any version-specific records.
 	parse : Str -> Try(Lock, [InvalidSexpr(Str), MissingRequiredField(Str), UnsupportedFormat(Format)])
@@ -266,6 +287,7 @@ Lock := {
 				sources: wire.sources ?? [],
 				hints: wire.hints ?? [],
 				fetched: (wire.fetched ?? []).map(|entry| { name: entry.name, system: entry.system, urls: entry.urls, sha256: entry.sha256, size: entry.size, obtained: entry.obtained, served: entry.served, witness: entry.witness }),
+				releases: wire.releases ?? [],
 			},
 		)
 	}
@@ -275,6 +297,15 @@ Lock := {
 	hint = |lock, provider| lock.hints.find_first(|h| h.provider == provider)
 		.map_ok(|h| h.value)
 		.map_err(|_| MissingHint)
+
+	## The tag the Lock pins for a release program of `repository`. A pin for
+	## another repository is not this program's: Blueprint.roc moved it.
+	release_tag : Lock, Spec.Release -> Try(Str, [NotLocked])
+	release_tag = |lock, release|
+		match lock.releases.find_first(|entry| entry.name == release.name and entry.repository == release.repository) {
+			Ok(entry) => Ok(entry.tag)
+			Err(_) => Err(NotLocked)
+		}
 
 	## What the Lock records for a program on its System: the SHA-256, in
 	## hex, and the length of its download.
@@ -297,6 +328,7 @@ Wire : {
 	sources : Try(List(Lock.Source), [Missing]),
 	hints : Try(List(Lock.Hint), [Missing]),
 	fetched : Try(List(WireFetched), [Missing]),
+	releases : Try(List(Lock.Release), [Missing]),
 }
 
 WireFetched : { name : Str, system : Str, urls : List(Str), sha256 : Str, size : U64, obtained : Lock.Obtained, served : List(Str), witness : Str }
@@ -321,7 +353,7 @@ expect
 		Ok(lock) => lock.format == { major: 2, minor: 9 } and lock.sources == sample.sources
 		Err(_) => False
 	}
-expect Lock.parse("((format ((major 2) (minor 0))))") == Ok(Lock.{ format: Lock.current_format, intent: Lock.empty_intent, sources: [], hints: [], fetched: [] })
+expect Lock.parse("((format ((major 2) (minor 0))))") == Ok(Lock.{ format: { major: 2, minor: 0 }, intent: Lock.empty_intent, sources: [], hints: [], fetched: [] })
 expect Lock.parse("((format ((major 2) (minor 0))) (future (1 2 3)))").is_ok()
 
 # Locks with unsupported major versions are rejected.
@@ -516,3 +548,17 @@ expect {
 		and Lock.stale_except_files(lock, { ..after, inputs: [{ name: "unexpected", url: "github:example/input" }] }, ["second"]).is_err()
 		and lock.sources == [Lock.file_pin(first)]
 }
+
+# A release pin survives the round trip, and is found only for its repository.
+expect {
+	lock = Lock.{ format: { major: 2, minor: 1 }, intent: Lock.empty_intent, sources: [], hints: [], fetched: [], releases: [{ name: "roc", repository: "https://github.com/roc-lang/nightlies", tag: "nightly-2026-12-13-baadc6a", witness: "https://api.github.com/repos/roc-lang/nightlies/releases/latest" }] }
+	parsed = Lock.parse(lock.to_str())
+	parsed == Ok(lock)
+		and Lock.format_for(lock) == { major: 2, minor: 1 }
+		and Lock.format_for({ ..lock, releases: [] }) == Lock.current_format
+		and lock.release_tag({ name: "roc", repository: "https://github.com/roc-lang/nightlies", tag: "" }) == Ok("nightly-2026-12-13-baadc6a")
+		and lock.release_tag({ name: "roc", repository: "https://github.com/example/fork", tag: "" }) == Err(NotLocked)
+}
+
+# A lock from before releases parses with none.
+expect (Lock.parse("((format ((major 2) (minor 0))))") ?? Lock.{ format: Lock.current_format, intent: Lock.empty_intent, sources: [], hints: [], fetched: [], releases: [{ name: "x", repository: "", tag: "", witness: "" }] }).releases == []

@@ -499,9 +499,21 @@ expect platform_mismatch_warning("app [config] { pf: platform \"https://github.c
 expect platform_mismatch_warning("app [config] { pf: platform \"https://github.com/lukewilliamboswell/roc-blueprint/releases/download/0.14.1/G2ve.tar.zst\" }\n", "0.14.1") == ""
 expect platform_mismatch_warning("app [config] { pf: platform \"https://github.com/lukewilliamboswell/roc-blueprint/releases/download/0.0.1-dry-run/Abc.tar.zst\" }\n", "0.15.0-rc.2") == ""
 
-## Compile and run Blueprint.roc, then parse the Spec it prints.
+## Compile and run Blueprint.roc with the releases Blueprint.lock pins, then
+## parse the Spec it prints. A lock that cannot be read pins nothing here;
+## the command that needs it says what is wrong with it.
 evaluate! : Context => Try({ spec : Spec, ctx : Context }, _)
 evaluate! = |ctx| {
+	pins = match read_lock!(ctx.layout) {
+		Ok(lock) => lock.releases.map(|entry| { name: entry.name, repository: entry.repository, tag: entry.tag })
+		Err(_) => []
+	}
+	evaluate_pinned!(ctx, pins)
+}
+
+## Compile and run Blueprint.roc with the given release pins.
+evaluate_pinned! : Context, List({ name : Str, repository : Str, tag : Str }) => Try({ spec : Spec, ctx : Context }, _)
+evaluate_pinned! = |ctx, pins| {
 	root = ctx.layout.project_root
 	blueprint_file = path("${root}/Blueprint.roc")
 	if !(blueprint_file.exists!() ?? False) {
@@ -519,7 +531,8 @@ evaluate! = |ctx| {
 	check_host!()?
 	compiler = roc!(ctx)?
 	resolved = { ..ctx, compiler: Resolved(compiler) }
-	output = native_command!(OsStr.from_str(compiler)).args(["--no-cache", "Blueprint.roc"].map(OsStr.from_str))
+	pin_args = if (pins.is_empty()) [] else ["--"].concat(pins.fold([], |all, pin| all.concat(["--release", pin.name, pin.repository, pin.tag])))
+	output = native_command!(OsStr.from_str(compiler)).args(["--no-cache", "Blueprint.roc"].concat(pin_args).map(OsStr.from_str))
 		.cwd(path(root)).capture!()
 		.map_err(|err| CompilerFailed(Str.inspect(err)))?
 	spec = Spec.parse(output).map_err(|err| BadSpec(err))?
@@ -2125,13 +2138,57 @@ list_tasks! = |spec| {
 ## update of programs alone asks no provider.
 resolve! : Spec, List(Str), Context => Try({}, _)
 resolve! = |input_spec, names, ctx| {
-	spec = Project.validate(input_spec).map_err(|message| Refused(message))?
+	evaluated = Project.validate(input_spec).map_err(|message| Refused(message))?
 	layout = ctx.layout
 	safe_path!(layout.lock_path)?
 	prior = authority_token!(layout.lock_path)?
 	before = held!(layout)?
-	declared = Project.unique(spec.programs.map(|program| program.name).concat(spec.source_files.map(|source| source.name)))
-	wanted = names.keep_if(|name| declared.contains(name))
+	# A release Resolve chooses comes first: its tag decides what the
+	# program's downloads are. An update of everything, or one that names the
+	# program, asks its repository for the latest release; any other keeps
+	# the release the lock pins.
+	held_releases = match before {
+		Held(found) => found.releases
+		_ => []
+	}
+	var $releases = []
+	for release in evaluated.releases {
+		if names.is_empty() or names.contains(release.name) {
+			latest = Published.latest(release.repository).map_err(|_| Refused("program ${release.name}: blueprint asks only a GitHub repository for its latest release, not ${release.repository}"))?
+			_ = Stderr.line!("blueprint: asking ${latest.api} for the latest release of ${latest.repository}")
+			tag = Published.ask_latest!(latest).map_err(|message| FetchFailed(message))?
+			$releases = $releases.append({ name: release.name, repository: release.repository, tag, witness: latest.api })
+		} else {
+			match held_releases.find_first(|entry| entry.name == release.name and entry.repository == release.repository) {
+				Ok(entry) => {
+					$releases = $releases.append(entry)
+				}
+				Err(_) => {}
+			}
+		}
+	}
+	releases = $releases
+	retagged = releases.any(|entry| !evaluated.releases.any(|release| release.name == entry.name and release.tag == entry.tag))
+	spec =
+		if retagged {
+			again = evaluate_pinned!(ctx, releases.map(|entry| { name: entry.name, repository: entry.repository, tag: entry.tag }))?
+			Project.validate(again.spec).map_err(|message| Refused(message))?
+		} else {
+			evaluated
+		}
+	declared = Project.unique(spec.programs.map(|program| program.name).concat(spec.releases.map(|release| release.name)).concat(spec.source_files.map(|source| source.name)))
+	# A release whose latest tag is the one already pinned needs nothing
+	# obtained: its downloads are the same, and while the lock holds an entry
+	# for each under the URLs the Spec gives, those entries stand. Checking
+	# for a new nightly then costs one question and no download.
+	held_fetched = match before {
+		Held(found) => found.fetched
+		_ => []
+	}
+	unchanged = |name|
+		releases.any(|entry| entry.name == name and held_releases.any(|old| old.name == name and old.repository == entry.repository and old.tag == entry.tag))
+			and spec.programs.keep_if(|program| program.name == name).all(|program| held_fetched.any(|entry| entry.name == name and entry.system == program.system and entry.urls == program.urls and !entry.sha256.is_empty()))
+	wanted = names.keep_if(|name| declared.contains(name) and !unchanged(name))
 	others = names.keep_if(|name| !declared.contains(name))
 	if names.is_empty() or !others.is_empty() {
 		owners = Project.unique(spec.sources.map(|source| source.provider.name).concat(spec.resolvers.map(|resolver| resolver.provider)))
@@ -2182,7 +2239,8 @@ resolve! = |input_spec, names, ctx| {
 		}
 	}
 	sources = pins.sources.keep_if(|source| source.provider != "file").concat(spec.source_files.map(Lock.file_pin))
-	lock = { ..pins, intent: Lock.intent_of(spec), fetched, sources }
+	unformatted = { ..pins, intent: Lock.intent_of(spec), fetched, sources, releases }
+	lock = { ..unformatted, format: Lock.format_for(unformatted) }
 	# A new place downloads come from, declared or reached by a redirect, is
 	# what a reviewer of the lock should not miss among its digests. It is
 	# said before the lock is published: no lock names a host this update
@@ -2325,7 +2383,7 @@ obtain! = |program, host, asked| {
 	looked = published!(program, asked)
 	what = "${program.name} for ${program.system}"
 	here = program.system == host
-	held = if (here) compiler_held!(what, program) else Err(NotHeld)
+	held = if (here) local_held!(what, program, looked.published) else Err(NotHeld)
 	downloaded : Try({ sha256 : Str, size : U64, bytes : List(U8), served : Str }, [NotDownloaded])
 	downloaded = if held.is_err() and (here or looked.published.is_err()) {
 		Ok(hashed!(what, program.urls).map_err(|message| FetchFailed(absent_advice(program, message)))?)
@@ -2349,6 +2407,27 @@ obtain! = |program, host, asked| {
 	}
 	Ok({ entry, asked: looked.asked })
 }
+
+## This machine's download, when the store already holds its bytes: the
+## compiler this executable fetched for itself, or an artifact with the
+## digest the release publishes, kept by an earlier update or run (in CI, a
+## restored store). The bytes are hashed now, so the entry is still computed
+## here and compared with the published digest; nothing is downloaded.
+local_held! : Str, Spec.Program, Try(Lock.Reported, [NotPublished]) => Try({ sha256 : Str, size : U64 }, [NotHeld])
+local_held! = |what, program, published|
+	match compiler_held!(what, program) {
+		Ok(found) => Ok(found)
+		Err(_) =>
+			match published {
+				Ok(reported) => {
+					store = Store.root!() ? |_| NotHeld
+					found = Store.held!(store, reported.sha256)?
+					_ = Stderr.line!("blueprint: ${what} is in the store with the SHA-256 its release publishes; hashed it there instead of downloading it")
+					Ok(found)
+				}
+				Err(_) => Err(NotHeld)
+			}
+	}
 
 ## The first of a program's URLs that serves it, tried in order, hashed, with
 ## the host that served the bytes after any redirect: what the update records

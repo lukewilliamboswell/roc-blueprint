@@ -350,6 +350,29 @@ Project :: [].{
 				}
 			}
 		}
+		if !spec.releases.is_empty() and !spec.requires_.contains("releases") {
+			return Err("releases require feature: releases")
+		}
+		var $releases = []
+		for release in spec.releases {
+			if !valid_command_name(release.name) {
+				return Err("invalid program name: ${release.name}")
+			}
+			if $releases.contains(release.name) {
+				return Err("DuplicateRelease: ${release.name}")
+			}
+			$releases = $releases.append(release.name)
+			if !valid_release_repository(release.repository) {
+				return Err("program ${release.name}: its release repository is not https://<host>/<owner>/<repo>:\n    ${release.repository}")
+			}
+			entries = spec.programs.keep_if(|program| program.name == release.name)
+			if release.tag.is_empty() and !entries.is_empty() {
+				return Err("program ${release.name} has downloads but no pinned release")
+			}
+			if !release.tag.is_empty() and entries.is_empty() {
+				return Err("program ${release.name}: release ${release.tag} gives it no downloads")
+			}
+		}
 		check_selections(spec.environments, spec.environment_programs, "program", "DuplicatePrograms")?
 		check_selections(spec.environments, spec.expects, "expected tool", "DuplicateExpect")?
 		var $environments = []
@@ -397,7 +420,7 @@ Project :: [].{
 			# One name on PATH has one origin: fetched, launched by a package
 			# provider, or the machine's own.
 			for name in env_programs {
-				if !spec.programs.any(|program| program.name == name) {
+				if !spec.programs.any(|program| program.name == name) and !spec.releases.any(|release| release.name == name) {
 					return Err("environment ${env.name} selects program ${name}, which no Fetch declares")
 				}
 				if env_expects.contains(name) {
@@ -469,7 +492,7 @@ Project :: [].{
 			}
 		}
 		check_ownership(spec)?
-		Ok(Spec.{ resolvers: spec.resolvers, executors: spec.executors, build_executors: spec.build_executors, source_files: spec.source_files, build_files: spec.build_files, format: spec.format, name: spec.name, requires_: spec.requires_, systems: declared_systems, sources, inputs: spec.inputs, environments: $environments, system_tools: $system_tools, commands: $commands, configured_tools: $configured_tools, roc_packages: $roc_packages, programs: spec.programs, environment_programs: $environment_programs, expects: $expects, shells: spec.shells, tasks: spec.tasks, build_sources: spec.build_sources, builds: spec.builds, workflows: spec.workflows, extensions: spec.extensions, raw: spec.raw })
+		Ok(Spec.{ resolvers: spec.resolvers, executors: spec.executors, build_executors: spec.build_executors, source_files: spec.source_files, build_files: spec.build_files, format: spec.format, name: spec.name, requires_: spec.requires_, systems: declared_systems, sources, inputs: spec.inputs, environments: $environments, system_tools: $system_tools, commands: $commands, configured_tools: $configured_tools, roc_packages: $roc_packages, programs: spec.programs, releases: spec.releases, environment_programs: $environment_programs, expects: $expects, shells: spec.shells, tasks: spec.tasks, build_sources: spec.build_sources, builds: spec.builds, workflows: spec.workflows, extensions: spec.extensions, raw: spec.raw })
 	}
 
 	## A tool names a source the project does not declare. The sources it
@@ -825,17 +848,30 @@ Project :: [].{
 		}
 	}
 
+	## A release repository: `https://<host>/<owner>/<repo>`, or the same on
+	## the loopback address, where a test serves releases.
+	valid_release_repository : Str -> Bool
+	valid_release_repository = |url|
+		match url.split_on("/") {
+			[scheme, "", host, owner, repo] =>
+				(scheme == "https:" or (scheme == "http:" and (host.starts_with("127.0.0.1:") or host.starts_with("localhost:"))))
+					and !host.is_empty() and valid_name(owner) and valid_name(repo)
+			_ => False
+		}
+
 	## What one environment needs on one System, by who supplies it. `tools`
 	## are a package provider's: the environment's own, those it declares for
 	## this System, and the tools behind its commands and configured tools.
 	## `programs` are the selected programs that exist for the System, and
 	## `unavailable` the names of those that do not. `expects` are the
 	## programs the machine must have. `bundles` are its Roc packages, each
-	## with the URL its bundle is downloaded from.
+	## with the URL its bundle is downloaded from. `unpinned` are the selected
+	## release programs whose release Blueprint.lock does not pin yet.
 	Use : {
 		tools : List(Spec.Tool),
 		programs : List(Spec.Program),
 		unavailable : List(Str),
+		unpinned : List(Str),
 		expects : List(Str),
 		bundles : List({ name : Str, url : Str }),
 	}
@@ -854,14 +890,18 @@ Project :: [].{
 		selected = project.environment_programs.find_first(|entry| entry.environment == name).map_ok(|entry| entry.programs) ?? []
 		var $programs = []
 		var $unavailable = []
+		var $unpinned = []
 		for program in selected {
 			match project.programs.find_first(|entry| entry.name == program and entry.system == system) {
 				Ok(entry) => {
 					$programs = $programs.append(entry)
 				}
-				Err(_) => {
-					$unavailable = $unavailable.append(program)
-				}
+				Err(_) =>
+					if project.releases.any(|release| release.name == program and release.tag.is_empty()) {
+						$unpinned = $unpinned.append(program)
+					} else {
+						$unavailable = $unavailable.append(program)
+					}
 			}
 		}
 		var $bundles = []
@@ -884,6 +924,7 @@ Project :: [].{
 			tools,
 			programs: $programs,
 			unavailable: $unavailable,
+			unpinned: $unpinned,
 			expects: project.expects.find_first(|entry| entry.environment == name).map_ok(|entry| entry.programs) ?? [],
 			bundles: $bundles,
 		})
@@ -1857,6 +1898,7 @@ expect {
 		tools: [git, zig, { source: "nix", name: "wayland" }, { source: "nix", name: "python3" }, rust],
 		programs: [linux_roc, linux_tool],
 		unavailable: [],
+		unpinned: [],
 		expects: ["gh"],
 		bundles,
 	})
@@ -1864,15 +1906,16 @@ expect {
 			tools: [git, zig, { source: "nix", name: "libiconv" }, { source: "nix", name: "python3" }, rust],
 			programs: [darwin_tool],
 			unavailable: ["roc-stable"],
+			unpinned: [],
 			expects: ["gh"],
 			bundles,
 		})
-		and Project.environment_use(project, "base", "x86_64-linux") == Ok({ tools: [git, { source: "nix", name: "python3" }], programs: [linux_roc], unavailable: [], expects: [], bundles })
+		and Project.environment_use(project, "base", "x86_64-linux") == Ok({ tools: [git, { source: "nix", name: "python3" }], programs: [linux_roc], unavailable: [], unpinned: [], expects: [], bundles })
 		and Project.environment_use(project, "missing", "x86_64-linux") == Err("unknown environment: missing")
 }
 
 # An environment that declares nothing needs nothing, from anyone.
-expect Project.validate(fetching).map_ok(|project| Project.environment_use(project, "dev", "x86_64-linux")) == Ok(Ok({ tools: [], programs: [], unavailable: [], expects: [], bundles: [] }))
+expect Project.validate(fetching).map_ok(|project| Project.environment_use(project, "dev", "x86_64-linux")) == Ok(Ok({ tools: [], programs: [], unavailable: [], unpinned: [], expects: [], bundles: [] }))
 
 # A Roc package is downloaded over HTTPS from a file ending in its hash
 # (optionally with a `-`-separated prefix), or the environment cannot be planned.
@@ -1880,7 +1923,7 @@ expect
 	["tarball+https://example.test/abc.tar.zst", "tarball+https://example.test/signals-abc.tar.zst", "tarball+https://example.test/roc-blueprint-core-abc.tar.zst"].all(
 		|ref|
 			match Project.validate({ ..fetching, requires_: ["programs", "roc-packages", "sources"], build_sources: [{ name: "roc-abc", ref }], roc_packages: [{ environment: "base", name: "abc", source: "roc-abc" }] }) {
-				Ok(project) => Project.environment_use(project, "dev", "x86_64-linux") == Ok({ tools: [], programs: [], unavailable: [], expects: [], bundles: [{ name: "abc", url: ref.drop_prefix("tarball+") }] })
+				Ok(project) => Project.environment_use(project, "dev", "x86_64-linux") == Ok({ tools: [], programs: [], unavailable: [], unpinned: [], expects: [], bundles: [{ name: "abc", url: ref.drop_prefix("tarball+") }] })
 				Err(_) => False
 			},
 	)

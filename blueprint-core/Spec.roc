@@ -26,6 +26,7 @@ Spec := {
 	roc_packages : List({ environment : Str, name : Str, source : Str }),
 	programs : List({ name : Str, system : Str, urls : List(Str), unpack : [File, TarGz, TarXz, Zip], path : Str }),
 	environment_programs : List({ environment : Str, programs : List(Str) }),
+	releases : List({ name : Str, repository : Str, tag : Str }) ?? [],
 	expects : List({ environment : Str, programs : List(Str) }),
 	shells : List({ name : Str, environment : Str }),
 	tasks : List({ name : Str, environment : Str, run : List(Str) }),
@@ -97,6 +98,14 @@ Spec := {
 	## requires the feature `programs`.
 	Program : { name : Str, system : Str, urls : List(Str), unpack : Unpack, path : Str }
 
+	## A program whose release is chosen by Resolve rather than written in
+	## Blueprint.roc: `repository` is the release repository's URL, such as
+	## `https://github.com/roc-lang/nightlies`, and `tag` the release
+	## Blueprint.lock pins, empty while it pins none. Its downloads are the
+	## program entries of that name, which a Spec holds only once the tag is
+	## pinned. A Spec that holds any requires the feature `releases`.
+	Release : { name : Str, repository : Str, tag : Str }
+
 	## The declared programs an environment has on PATH, by name.
 	EnvironmentPrograms : { environment : Str, programs : List(Str) }
 
@@ -130,6 +139,11 @@ Spec := {
 	current_format : Format
 	current_format = { major: 3, minor: 0 }
 
+	## The format of a Spec that declares releases: minor 1 adds them, so a
+	## Spec with none stays minor 0.
+	releases_format : Format
+	releases_format = { major: current_format.major, minor: 1 }
+
 	empty : Str -> Spec
 	empty = |name| Spec.{
 		source_files: [],
@@ -161,7 +175,13 @@ Spec := {
 	}
 
 	to_str : Spec -> Str
-	to_str = |spec| Str.concat(Sexpr.to_str(spec), "\n")
+	to_str = |spec|
+		# A Spec with no releases is written as one from before them.
+		if spec.releases.is_empty() {
+			Str.concat(Sexpr.to_str({ format: spec.format, name: spec.name, requires_: spec.requires_, systems: spec.systems, sources: spec.sources, resolvers: spec.resolvers, executors: spec.executors, build_executors: spec.build_executors, inputs: spec.inputs, environments: spec.environments, system_tools: spec.system_tools, commands: spec.commands, configured_tools: spec.configured_tools, roc_packages: spec.roc_packages, programs: spec.programs, environment_programs: spec.environment_programs, expects: spec.expects, shells: spec.shells, tasks: spec.tasks, source_files: spec.source_files, build_sources: spec.build_sources, build_files: spec.build_files, builds: spec.builds, workflows: spec.workflows, extensions: spec.extensions, raw: spec.raw }), "\n")
+		} else {
+			Str.concat(Sexpr.to_str(spec), "\n")
+		}
 
 	## Parse the version header before interpreting any version-specific records.
 	parse : Str -> Try(Spec, [InvalidSexpr(Str), MissingRequiredField(Str), UnsupportedFormat(Format)])
@@ -192,6 +212,7 @@ Spec := {
 				roc_packages: wire.roc_packages ?? [],
 				programs: wire.programs ?? [],
 				environment_programs: wire.environment_programs ?? [],
+				releases: wire.releases ?? [],
 				expects: wire.expects ?? [],
 				shells: wire.shells ?? [],
 				tasks: wire.tasks ?? [],
@@ -226,6 +247,7 @@ Wire : {
 	roc_packages : Try(List(Spec.RocPackage), [Missing]),
 	programs : Try(List(Spec.Program), [Missing]),
 	environment_programs : Try(List(Spec.EnvironmentPrograms), [Missing]),
+	releases : Try(List(Spec.Release), [Missing]),
 	expects : Try(List(Spec.Expects), [Missing]),
 	shells : Try(List(Spec.Shell), [Missing]),
 	tasks : Try(List(Spec.Task), [Missing]),
@@ -370,4 +392,10 @@ expect {
 expect {
 	spec = { ..Spec.empty("original-file"), requires_: ["source-files"], source_files: [{ name: "upstream", url: "https://example.test/release.tar.xz", sha256: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" }] }
 	Spec.parse(spec.to_str()) == Ok(spec) and spec.unsupported_features([]) == ["source-files"]
+}
+
+# A release, pinned or not, survives the round trip.
+expect {
+	spec = { ..Spec.empty("x"), requires_: ["programs", "releases"], releases: [{ name: "roc", repository: "https://github.com/roc-lang/nightlies", tag: "" }] }
+	Spec.parse(spec.to_str()) == Ok(spec)
 }
