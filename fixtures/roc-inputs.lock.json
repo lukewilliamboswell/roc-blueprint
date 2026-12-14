@@ -9,7 +9,7 @@
   "bundles": [
     {
       "url": "https://github.com/roc-lang/basic-cli/releases/download/0.29.0/9WyaGWRAjfxQYBS6Q1BkXR3F1mauDvLUzQDaQmLVAWWC.tar.zst",
-      "nar_hash": "sha256-THeUBZIlRR4Dm6ZaaLJ0eJC51Mwj1w1FERJnBJOPHso="
+      "nar_hash": "sha256-W0jt4dF7fCGsSGzcRtA/qiqvh66s1Jdb/bKUgIJMikc="
     },
     {
       "url": "https://github.com/roc-lang/http/releases/download/1.0.0/6ZUwqYhCS8PU9Mo6MF7oV82ET2o7KYb57CLKDq4cq4sS.tar.zst",
