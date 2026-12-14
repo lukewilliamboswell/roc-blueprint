@@ -958,6 +958,27 @@ updating! = |test, idle, given| {
 			and pinned_lock.fetched.map(|entry| (entry.system, entry.urls, entry.sha256)) == [(system, [idle.url("owner/tool/releases/download/1.0/tool-${system}")], tool_sha)],
 		"the lock does not pin the latest release and the downloads its tag names:\n${pinned_text}",
 	)?
+	# The latest release is the one pinned: one question, nothing fetched, and
+	# the lock is written with the same bytes.
+	unchanged_pin = command!(test, idle.with_route("repos/owner/tool/releases/latest", newest("1.0")), follows, ["update", "tool"], bare)?
+	CliHarness.check!(
+		unchanged_pin.code == 0 and !unchanged_pin.stderr.contains("fetching") and !unchanged_pin.stderr.contains("what owner/tool publishes")
+			and Path.read_utf8!(Path.utf8("${follows}/Blueprint.lock"))? == pinned_text,
+		"an update whose latest release is the pinned one fetched or asked for more, or changed the lock (code ${unchanged_pin.code.to_str()}):\n${unchanged_pin.stderr}",
+	)?
+	# A newer release whose download the store already holds, by the digest the
+	# release publishes: hashed there, so nothing is downloaded, and the entry
+	# is computed and agrees with the published digest.
+	stored_listing = described([{ name: "tool-${system}", size: given.stub.len(), sha256: tool_sha }]).replace_each("\"tag_name\": \"1.0\"", "\"tag_name\": \"1.1\"").to_utf8()
+	stored_pin = command!(test, idle.with_route("repos/owner/tool/releases/latest", newest("1.1")).with_route("repos/owner/tool/releases/tags/1.1", stored_listing), follows, ["update", "tool"], bare)?
+	stored_text = Path.read_utf8!(Path.utf8("${follows}/Blueprint.lock"))?
+	stored_lock = Lock.parse(stored_text) ?? return Script.fail!("not a Lock:\n${stored_text}")
+	CliHarness.check!(
+		stored_pin.code == 0 and !stored_pin.stderr.contains("fetching") and stored_pin.stderr.contains("tool for ${system} is in the store with the SHA-256 its release publishes")
+			and stored_lock.releases.map(|entry| entry.tag) == ["1.1"]
+			and stored_lock.fetched.map(|entry| (entry.urls, entry.sha256, entry.obtained, entry.served)) == [([idle.url("owner/tool/releases/download/1.1/tool-${system}")], tool_sha, Both, [])],
+		"a newer release whose download the store holds was downloaded, or not recorded as hashed here (code ${stored_pin.code.to_str()}):\n${stored_pin.stderr}${stored_text}",
+	)?
 	at_two = idle.with_route("repos/owner/tool/releases/latest", newest("2.0")).with_route("owner/tool/releases/download/2.0/tool-${system}", given.page)
 	moved_pin = command!(test, at_two, follows, ["update", "tool"], bare)?
 	moved_text = Path.read_utf8!(Path.utf8("${follows}/Blueprint.lock"))?
@@ -972,7 +993,7 @@ updating! = |test, idle, given| {
 		refused_pin.code == 1 and refused_pin.stderr.contains("could not ask ${latest_api} for the latest release of owner/tool: HTTP 403") and Path.read_utf8!(Path.utf8("${follows}/Blueprint.lock"))? == moved_text,
 		"a refused question about the latest release did not stop the update, or changed the lock (code ${refused_pin.code.to_str()}):\n${refused_pin.stderr}",
 	)?
-	Script.pass!("FetchLatest: a run before update says which update pins it; update pins the latest release and its downloads, moves both when a newer release is named, and stops on a refused question")?
+	Script.pass!("FetchLatest: a run before update says which update pins it; update pins the latest release and its downloads, asks one question and fetches nothing when it is unchanged, hashes a newer release's download the store holds instead of fetching it, moves both when a newer release is named, and stops on a refused question")?
 
 	# A system the publisher has no download for: the failure says how
 	# Blueprint.roc states that, and nothing is written.

@@ -2177,7 +2177,18 @@ resolve! = |input_spec, names, ctx| {
 			evaluated
 		}
 	declared = Project.unique(spec.programs.map(|program| program.name).concat(spec.releases.map(|release| release.name)).concat(spec.source_files.map(|source| source.name)))
-	wanted = names.keep_if(|name| declared.contains(name))
+	# A release whose latest tag is the one already pinned needs nothing
+	# obtained: its downloads are the same, and while the lock holds an entry
+	# for each under the URLs the Spec gives, those entries stand. Checking
+	# for a new nightly then costs one question and no download.
+	held_fetched = match before {
+		Held(found) => found.fetched
+		_ => []
+	}
+	unchanged = |name|
+		releases.any(|entry| entry.name == name and held_releases.any(|old| old.name == name and old.repository == entry.repository and old.tag == entry.tag))
+			and spec.programs.keep_if(|program| program.name == name).all(|program| held_fetched.any(|entry| entry.name == name and entry.system == program.system and entry.urls == program.urls and !entry.sha256.is_empty()))
+	wanted = names.keep_if(|name| declared.contains(name) and !unchanged(name))
 	others = names.keep_if(|name| !declared.contains(name))
 	if names.is_empty() or !others.is_empty() {
 		owners = Project.unique(spec.sources.map(|source| source.provider.name).concat(spec.resolvers.map(|resolver| resolver.provider)))
@@ -2372,7 +2383,7 @@ obtain! = |program, host, asked| {
 	looked = published!(program, asked)
 	what = "${program.name} for ${program.system}"
 	here = program.system == host
-	held = if (here) compiler_held!(what, program) else Err(NotHeld)
+	held = if (here) local_held!(what, program, looked.published) else Err(NotHeld)
 	downloaded : Try({ sha256 : Str, size : U64, bytes : List(U8), served : Str }, [NotDownloaded])
 	downloaded = if held.is_err() and (here or looked.published.is_err()) {
 		Ok(hashed!(what, program.urls).map_err(|message| FetchFailed(absent_advice(program, message)))?)
@@ -2396,6 +2407,27 @@ obtain! = |program, host, asked| {
 	}
 	Ok({ entry, asked: looked.asked })
 }
+
+## This machine's download, when the store already holds its bytes: the
+## compiler this executable fetched for itself, or an artifact with the
+## digest the release publishes, kept by an earlier update or run (in CI, a
+## restored store). The bytes are hashed now, so the entry is still computed
+## here and compared with the published digest; nothing is downloaded.
+local_held! : Str, Spec.Program, Try(Lock.Reported, [NotPublished]) => Try({ sha256 : Str, size : U64 }, [NotHeld])
+local_held! = |what, program, published|
+	match compiler_held!(what, program) {
+		Ok(found) => Ok(found)
+		Err(_) =>
+			match published {
+				Ok(reported) => {
+					store = Store.root!() ? |_| NotHeld
+					found = Store.held!(store, reported.sha256)?
+					_ = Stderr.line!("blueprint: ${what} is in the store with the SHA-256 its release publishes; hashed it there instead of downloading it")
+					Ok(found)
+				}
+				Err(_) => Err(NotHeld)
+			}
+	}
 
 ## The first of a program's URLs that serves it, tried in order, hashed, with
 ## the host that served the bytes after any redirect: what the update records
