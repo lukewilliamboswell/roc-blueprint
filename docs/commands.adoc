@@ -52,6 +52,9 @@ absent or invalid.
 | `blueprint store verify [--repair] [--json]`
 | Unpack every archive in the store of downloads again and compare each tree and its record with it, without a project or a download; exit 1 when anything differs. `--repair` makes what differs again. See <<verify-the-store>>
 
+| `blueprint store prune [--keep N] [--unclaimed] [--dry-run]`
+| Remove the downloads this project used that `Blueprint.lock` and `Blueprint.roc` no longer pin, sparing what another project used; `--keep N` also keeps the N most recently used earlier downloads of each program. See <<prune-the-store>>
+
 | `blueprint check`
 | Run the compiler check and validate all shell/task/build environments and executor declarations without requiring a lock
 
@@ -395,6 +398,44 @@ store.
 `archive_damaged`, `tree_differs`, `record_differs`, `no_record` and
 `no_archive`, `counts` of each verdict, and `repaired` as `{ item, action }`.
 The JSON is presentation: the records in the store remain S-expressions.
+
+== Prune the store
+
+The store of downloads is shared by every project you use Blueprint in, and
+it keeps every download until it is removed: a program you pin to a new
+release each day, such as a Roc nightly, leaves the old one behind each time.
+`blueprint store prune`, run in a project, removes what that project used and
+no longer pins:
+
+[source]
+----
+$ blueprint store prune --keep 1
+removed roc sha256:<a> (90 MB)
+removed 1 downloads, 90 MB, from /home/me/.cache/blueprint
+----
+
+Each run records in the store which downloads its project used, by the
+program's name, most recent last. A prune keeps every download that
+`Blueprint.lock` or `Blueprint.roc` pins, and removes the rest of the
+project's record, except:
+
+* a download another project recorded using: the store is shared, and a
+  prune of one project never removes another's;
+* the Roc compiler this `blueprint` executable carries;
+* with `--keep N`, the N most recently used earlier downloads of each program,
+  for going back to a recent release without downloading it again.
+
+`--unclaimed` also removes every download that no project has recorded
+using, such as one kept before projects recorded their uses. A project's
+record lapses when its lock no longer exists, and the next prune removes it.
+`--dry-run` says what would be removed and changes nothing.
+
+A prune downloads nothing and never changes a lock. Removing a download is
+always safe: the next use fetches it again by its digest. A record is not
+trusted either; one that is lost or out of date costs a download, never a
+different program. In CI, prefer a cache whose key includes `Blueprint.lock`
+and is restored only exactly: each cache entry then holds what that lock
+pins, and nothing needs pruning.
 
 == What update needs and records
 

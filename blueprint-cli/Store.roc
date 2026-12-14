@@ -11,12 +11,14 @@ import core.Tree
 import Download
 import Paths
 import StoreRecord
+import StoreUses
 
 ## The per-user store of what Blueprint downloads, named by content:
 ##
 ##     <store>/v1/artifacts/sha256/<hex>                the downloaded bytes
 ##     <store>/v1/trees/sha256/<hex>.<kind>/            those bytes, made usable
 ##     <store>/v1/trees/sha256/<hex>.<kind>.digest      what that tree held when made
+##     <store>/v1/projects/sha256/<hex>                 what one project used (see StoreUses)
 ##
 ## Nothing in the store is trusted. An artifact is hashed again before every
 ## use, wherever it came from: a download, an earlier run, a restored cache or
@@ -465,6 +467,95 @@ Store := [].{
 		}
 		tree!(store, program)?
 		if (regular!(file)) Ok(file) else Err("the store has no ${file} after making it; delete ${tree_path(store, program.sha256, program.unpack)} and run again")
+	}
+
+	## Where the record of what the project with this lock used is kept.
+	uses_path : Str, Str -> Str
+	uses_path = |store, lock| "${store}/v1/projects/sha256/${Crypto.SHA256.hash(lock.to_utf8()).to_hex()}"
+
+	## Note that the project with this lock has just used these downloads.
+	## Another process of the same project may write the record at the same
+	## time, and one of the two writes is then lost: a prune of that project
+	## may remove a download it used, which its next use fetches again.
+	record_uses! : Str, Str, List(StoreUses.Use) => Try({}, Str)
+	record_uses! = |store, lock, uses| {
+		file = uses_path(store, lock)
+		before = uses_of!(file) ?? StoreUses.empty(lock)
+		write_record!(file, StoreUses.used({ ..before, lock }, uses))
+	}
+
+	## The record at a path, when it is one this executable reads.
+	uses_of! : Str => Try(StoreUses.Record, [NoRecord])
+	uses_of! = |file| {
+		text = Path.utf8(file).read_utf8!().map_err(|_| NoRecord)?
+		StoreUses.read(text).map_err(|_| NoRecord)
+	}
+
+	## The project records in the store: those whose lock still exists, and
+	## the paths of the others, which name a project that can no longer use
+	## anything, or are not records this executable reads.
+	projects! : Str => Try({ live : List(StoreUses.Record), stale : List(Str) }, Str)
+	projects! = |store| {
+		directory = "${store}/v1/projects/sha256"
+		var $live = []
+		var $stale = []
+		for name in named!(directory)?.keep_if(digest) {
+			file = "${directory}/${name}"
+			match uses_of!(file) {
+				Ok(record) if regular!(record.lock) => {
+					$live = $live.append(record)
+				}
+				_ => {
+					$stale = $stale.append(file)
+				}
+			}
+		}
+		Ok({ live: $live, stale: $stale })
+	}
+
+	## Remove a project record whose project is gone.
+	forget_record! : Str => {}
+	forget_record! = |file| discard!(file)
+
+	## Write a project record under a fresh name, then rename it into place.
+	write_record! : Str, StoreUses.Record => Try({}, Str)
+	write_record! = |file, record| {
+		temporary = fresh!(Paths.parent(file))?
+		staged = temporary.join("record")
+		result = match staged.write_utf8!(StoreUses.text(record)) {
+			Ok({}) => staged.rename!(Path.utf8(file)).map_err(|_| "cannot record the store's uses at ${file}")
+			Err(_) => Err("cannot write in ${Paths.parent(file)}")
+		}
+		_ = temporary.delete_all!()
+		result
+	}
+
+	## Every digest the store holds an artifact or a tree of.
+	held_digests! : Str => Try(List(Str), Str)
+	held_digests! = |store| {
+		artifacts = named!("${store}/v1/artifacts/sha256")?.keep_if(digest)
+		trees = named!("${store}/v1/trees/sha256")?.fold(
+			[],
+			|found, name| match tree_name(name) {
+				Ok(tree) => found.append(tree.sha256)
+				Err(NotATree) => found
+			},
+		)
+		Ok(artifacts.concat(trees).fold([], |seen, sha256| if (seen.contains(sha256)) seen else seen.append(sha256)))
+	}
+
+	## The length of a download the store holds, or 0.
+	artifact_size! : Str, Str => U64
+	artifact_size! = |store, sha256| Path.utf8(artifact_path(store, sha256)).size_in_bytes!() ?? 0
+
+	## Remove a download and every tree made from it. A process that is
+	## using it keeps what it has open; the next use fetches it again.
+	forget! : Str, Str => {}
+	forget! = |store, sha256| {
+		for kind in [File, TarGz, TarXz, Zip] {
+			discard_tree!(store, sha256, kind)
+		}
+		discard!(artifact_path(store, sha256))
 	}
 
 	## Keep bytes an update has just hashed as the artifact of that digest,
