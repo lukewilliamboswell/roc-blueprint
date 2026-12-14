@@ -135,15 +135,15 @@ importable = |document, text|
 			# Import for the target the described package states, if it states one.
 			stated : Try({ target : Str }, _)
 			stated = Json.parse(root.comment)
-			target = match stated {
+			stated_target = match stated {
 				Ok({ target: named }) if !named.is_empty() => named
 				_ => "x86_64-linux"
 			}
-			imported = { subject: { component: "", filename: root.name, version: root.version, sha256: root.sha256 }, id: "upstream", url: "https://example.org/upstream/sbom.json", sha256: Crypto.SHA256.hash(text.to_utf8()).to_hex(), namespace: document.namespace, target, document: text, relation: "dependsOn", basis: "Fuzzed upstream SBOM", contact: "https://example.org/support" }
+			imported = { subject: { component: "", filename: root.name, version: root.version, sha256: root.sha256 }, id: "upstream", url: "https://example.org/upstream/sbom.json", sha256: Crypto.SHA256.hash(text.to_utf8()).to_hex(), namespace: document.namespace, target: stated_target, document: text, relation: "dependsOn", basis: "Fuzzed upstream SBOM", contact: "https://example.org/support" }
 			composition = { profile: Sbom.profile, imported_documents: [imported], unavailable_sboms: [], components: [], relationships: [], coverage: [{ scope: "all", component: "", aspect: "", status: "incomplete", reason: "Fuzzed", contact: "https://example.org/support" }], inputs: [] }
-			spec = { ..Spec.empty("fuzz"), systems: if (target == "source") [] else [target] }
+			spec = { ..Spec.empty("fuzz"), systems: if (stated_target == "source") [] else [stated_target] }
 			lock = Lock.{ format: Lock.current_format, intent: Lock.empty_intent, sources: [], fetched: [], hints: [] }
-			match Sbom.inspect(spec, lock, target, composition) {
+			match Sbom.inspect(spec, lock, stated_target, composition) {
 				Ok(_) => {}
 				Err(problem) =>
 					if !refusals.any(|prefix| problem.starts_with(prefix)) {

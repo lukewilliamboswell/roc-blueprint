@@ -187,7 +187,7 @@ standard = |inventory, subject| {
 	visible = roles.keep_if(|role| !role.scope.is_empty()).map(|role| role.ref).prepend("Subject")
 	depends = |ref| inventory.relationships.keep_if(|edge| edge.from == ref and edge.relation == "dependsOn" and visible.contains(edge.to)).map(|edge| edge.to).fold([], |all, to| if (all.contains(to)) all else all.append(to))
 	{
-		subject: { sha256: subject.sha256, kind: if (subject.kind == "unknown") "file" else subject.kind, copyright: if (subject.copyright == "NOASSERTION") "" else subject.copyright, supplier: supplied(subject.producer), license: expressed(subject.license) },
+		subject: { sha256: subject.sha256, kind: if (subject.kind == "unknown") "file" else subject.kind, copyright: if (subject.copyright == "NOASSERTION") "" else subject.copyright, supplier: supplied_by(subject.producer), license: expressed(subject.license) },
 		components: inventory.components.keep_if(|component| visible.contains(component.id)).map(
 			|component| {
 				ref: component.id,
@@ -645,8 +645,8 @@ purl = |component| if (!component.package_url.is_empty()) component.package_url 
 expressed : Str -> Str
 expressed = |license| if (["NOASSERTION", "NONE"].contains(license)) "" else license
 
-supplied : Str -> Str
-supplied = |producer| if (producer.starts_with("Organization: ")) "supplier ${producer.drop_prefix("Organization: ")}" else if (producer.starts_with("Person: ")) "author ${producer.drop_prefix("Person: ")}" else ""
+supplied_by : Str -> Str
+supplied_by = |producer| if (producer.starts_with("Organization: ")) "supplier ${producer.drop_prefix("Organization: ")}" else if (producer.starts_with("Person: ")) "author ${producer.drop_prefix("Person: ")}" else ""
 
 ordered : Sbom.Document -> Sbom.Document
 ordered = |document| { ..document, packages_: document.packages_.sort_with(|a, b| Project.bytewise(a.id, b.id)), relationships: document.relationships.sort_with(|a, b| Project.bytewise(Json.to_str(a), Json.to_str(b))) }

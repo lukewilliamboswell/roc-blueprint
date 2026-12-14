@@ -833,14 +833,14 @@ read_purpose = |kind| if (kind_valid(kind)) kind else "unknown"
 
 ## SPDX 3.0.1
 
-member : Str, JsonData -> { name : Str, value : JsonData }
-member = |key, value| { name: key, value }
+json_member : Str, JsonData -> { name : Str, value : JsonData }
+json_member = |key, value| { name: key, value }
 
-text : Str -> JsonData
-text = |value| JsonData.String(value)
+json_text : Str -> JsonData
+json_text = |value| JsonData.String(value)
 
 texts : List(Str) -> JsonData
-texts = |values| JsonData.Array(values.map(text))
+texts = |values| JsonData.Array(values.map(json_text))
 
 ## The members present when `condition` holds.
 when : Bool, List({ name : Str, value : JsonData }) -> List({ name : Str, value : JsonData })
@@ -849,28 +849,28 @@ when = |condition, members| if (condition) members else []
 spdx3 : Sbom.Inventory, Sbom.Subject, Sbom.Context -> JsonData
 spdx3 = |inventory, subject, context| {
 	iri = |local| "${context.namespace}#${local}"
-	creation = member("creationInfo", text("_:c"))
-	element = |type, local, members| JsonData.Object([member("type", text(type)), member("spdxId", text(iri(local))), creation].concat(members))
+	creation = json_member("creationInfo", json_text("_:c"))
+	element = |type, local, members| JsonData.Object([json_member("type", json_text(type)), json_member("spdxId", json_text(iri(local))), creation].concat(members))
 	listed_packages = packages_of(inventory, subject)
 	agents = unique(listed_packages.map(|entry| entry.supplier).keep_if(agent).prepend(context.author))
 	agent_local = |name| "a/${(agents.find_first_index(|candidate| candidate == name) ?? 0).to_str()}"
 	agent_nodes = agents.map(
 		|name|
 			if name.starts_with("Person: ") {
-				element("Person", agent_local(name), [member("name", text(name.drop_prefix("Person: ")))])
+				element("Person", agent_local(name), [json_member("name", json_text(name.drop_prefix("Person: ")))])
 			} else {
-				element("Organization", agent_local(name), [member("name", text(name.drop_prefix("Organization: ")))])
+				element("Organization", agent_local(name), [json_member("name", json_text(name.drop_prefix("Organization: ")))])
 			},
 	)
 	package_nodes = listed_packages.map(
 		|entry| element(
 			"software_Package",
 			entry.id,
-			[member("name", text(entry.name)), member("comment", text(wire_comment(entry))), member("software_primaryPurpose", text(purpose(entry.kind))), member("software_copyrightText", text(entry.copyright)), member("software_attributionText", texts(if (entry.attribution == "NOASSERTION") [] else [entry.attribution])), member("software_sourceInfo", text(Json.to_str(entry.source_refs))), member("software_packageVersion", text(entry.version))]
-				.concat(when(entry.download != "NOASSERTION", [member("software_downloadLocation", text(entry.download))]))
-				.concat(when(entry.supplier != "NOASSERTION", [member("suppliedBy", text(iri(agent_local(entry.supplier))))]))
-				.concat(when(!entry.identity.is_empty(), [member("software_packageUrl", text(entry.identity))]))
-				.concat(when(!entry.sha256.is_empty(), [member("verifiedUsing", JsonData.Array([JsonData.Object([member("type", text("Hash")), member("algorithm", text("sha256")), member("hashValue", text(entry.sha256))])]))])),
+			[json_member("name", json_text(entry.name)), json_member("comment", json_text(wire_comment(entry))), json_member("software_primaryPurpose", json_text(purpose(entry.kind))), json_member("software_copyrightText", json_text(entry.copyright)), json_member("software_attributionText", texts(if (entry.attribution == "NOASSERTION") [] else [entry.attribution])), json_member("software_sourceInfo", json_text(Json.to_str(entry.source_refs))), json_member("software_packageVersion", json_text(entry.version))]
+				.concat(when(entry.download != "NOASSERTION", [json_member("software_downloadLocation", json_text(entry.download))]))
+				.concat(when(entry.supplier != "NOASSERTION", [json_member("suppliedBy", json_text(iri(agent_local(entry.supplier))))]))
+				.concat(when(!entry.identity.is_empty(), [json_member("software_packageUrl", json_text(entry.identity))]))
+				.concat(when(!entry.sha256.is_empty(), [json_member("verifiedUsing", JsonData.Array([JsonData.Object([json_member("type", json_text("Hash")), json_member("algorithm", json_text("sha256")), json_member("hashValue", json_text(entry.sha256))])]))])),
 		),
 	)
 	# One license element for each distinct expression and terms location.
@@ -881,8 +881,8 @@ spdx3 = |inventory, subject, context| {
 		|entry| element(
 			"simplelicensing_LicenseExpression",
 			license_local(entry),
-			[member("simplelicensing_licenseExpression", text(entry.license)), member("simplelicensing_licenseListVersion", text("3.26.0"))]
-				.concat(when(!SbomLicenses.custom_ids(entry.license).is_empty() and entry.license_url != "NOASSERTION", [member("simplelicensing_customIdToUri", JsonData.Array(SbomLicenses.custom_ids(entry.license).map(|id| JsonData.Object([member("type", text("DictionaryEntry")), member("key", text(id)), member("value", text(entry.license_url))]))))])),
+			[json_member("simplelicensing_licenseExpression", json_text(entry.license)), json_member("simplelicensing_licenseListVersion", json_text("3.26.0"))]
+				.concat(when(!SbomLicenses.custom_ids(entry.license).is_empty() and entry.license_url != "NOASSERTION", [json_member("simplelicensing_customIdToUri", JsonData.Array(SbomLicenses.custom_ids(entry.license).map(|id| JsonData.Object([json_member("type", json_text("DictionaryEntry")), json_member("key", json_text(id)), json_member("value", json_text(entry.license_url))]))))])),
 		),
 	)
 	declared = listed_packages.map(
@@ -899,22 +899,22 @@ spdx3 = |inventory, subject, context| {
 			element(
 				if (edge.scope.is_empty()) "Relationship" else "LifecycleScopedRelationship",
 				local,
-				[member("from", text(edge.from)), member("relationshipType", text(edge.relation)), member("to", texts([edge.to]))]
-					.concat(when(!edge.scope.is_empty(), [member("scope", text(edge.scope))]))
-					.concat(when(!edge.basis.is_empty(), [member("comment", text(edge.basis))])),
+				[json_member("from", json_text(edge.from)), json_member("relationshipType", json_text(edge.relation)), json_member("to", texts([edge.to]))]
+					.concat(when(!edge.scope.is_empty(), [json_member("scope", json_text(edge.scope))]))
+					.concat(when(!edge.basis.is_empty(), [json_member("comment", json_text(edge.basis))])),
 			),
 		)
 	}
 	contents = package_nodes.concat(license_nodes).concat($relationship_nodes)
 	ids_of = |nodes| nodes.map(|node| (node.field("spdxId") ?? JsonData.Null).string() ?? "")
-	creation_info = JsonData.Object([member("type", text("CreationInfo")), member("@id", text("_:c")), member("specVersion", text(Spdx3.version)), member("created", text(context.created)), member("createdBy", texts([iri(agent_local(context.author))])), member("createdUsing", texts([iri("t/")]))])
-	tool = element("Tool", "t/", [member("name", text(context.generator.drop_prefix("Tool: ")))])
-	data_license = element("simplelicensing_LicenseExpression", "l/data", [member("simplelicensing_licenseExpression", text("CC0-1.0")), member("simplelicensing_licenseListVersion", text("3.26.0"))])
-	bom = element("software_Sbom", "b/", [member("software_sbomType", texts(["build"])), member("rootElement", texts([iri(subject_id)])), member("element", texts(ids_of(contents)))])
-	annotation = element("Annotation", "e/", [member("annotationType", text("other")), member("contentType", text("application/json")), member("subject", text(iri("d/"))), member("statement", text(evidence(inventory, subject, context)))])
+	creation_info = JsonData.Object([json_member("type", json_text("CreationInfo")), json_member("@id", json_text("_:c")), json_member("specVersion", json_text(Spdx3.version)), json_member("created", json_text(context.created)), json_member("createdBy", texts([iri(agent_local(context.author))])), json_member("createdUsing", texts([iri("t/")]))])
+	tool = element("Tool", "t/", [json_member("name", json_text(context.generator.drop_prefix("Tool: ")))])
+	data_license = element("simplelicensing_LicenseExpression", "l/data", [json_member("simplelicensing_licenseExpression", json_text("CC0-1.0")), json_member("simplelicensing_licenseListVersion", json_text("3.26.0"))])
+	bom = element("software_Sbom", "b/", [json_member("software_sbomType", texts(["build"])), json_member("rootElement", texts([iri(subject_id)])), json_member("element", texts(ids_of(contents)))])
+	annotation = element("Annotation", "e/", [json_member("annotationType", json_text("other")), json_member("contentType", json_text("application/json")), json_member("subject", json_text(iri("d/"))), json_member("statement", json_text(evidence(inventory, subject, context)))])
 	listed = agent_nodes.append(tool).append(bom).append(data_license).concat(contents).append(annotation)
-	document = element("SpdxDocument", "d/", [member("name", text(subject.filename)), member("dataLicense", text(iri("l/data"))), member("profileConformance", texts(["core", "simpleLicensing", "software"])), member("rootElement", texts([iri("b/")])), member("element", texts(ids_of(listed)))])
-	JsonData.Object([member("@context", text(Spdx3.context)), member("@graph", JsonData.Array(agent_nodes.prepend(creation_info).append(tool).append(document).append(bom).append(data_license).concat(contents).append(annotation)))])
+	document = element("SpdxDocument", "d/", [json_member("name", json_text(subject.filename)), json_member("dataLicense", json_text(iri("l/data"))), json_member("profileConformance", texts(["core", "simpleLicensing", "software"])), json_member("rootElement", texts([iri("b/")])), json_member("element", texts(ids_of(listed)))])
+	JsonData.Object([json_member("@context", json_text(Spdx3.context)), json_member("@graph", JsonData.Array(agent_nodes.prepend(creation_info).append(tool).append(document).append(bom).append(data_license).concat(contents).append(annotation)))])
 }
 
 read_spdx3 : List(Spdx3.Node) -> Try(Sbom.Document, Str)
@@ -1439,8 +1439,8 @@ not_analyzed = False
 
 ## CycloneDX 1.7
 
-property : Str, Str -> JsonData
-property = |name, value| JsonData.Object([member("name", text(name)), member("value", text(value))])
+property_json : Str, Str -> JsonData
+property_json = |name, value| JsonData.Object([json_member("name", json_text(name)), json_member("value", json_text(value))])
 
 ## An RFC 4122 URN for the document revision: the first 128 bits of the
 ## namespace's SHA-256, marked as a version 8 (custom) UUID.
@@ -1517,7 +1517,7 @@ visible_compositions = |coverage, visible, unresolved| {
 	claims = coverage.keep_if(|claim| visible.contains(claim.component))
 	compositions = coverage_compositions(claims)
 	if unresolved and !claims.any(|claim| claim.component == subject_id and claim.aspect == "assembly") {
-		compositions.append(JsonData.Object([member("aggregate", text("unknown")), member("assemblies", texts([subject_id]))]))
+		compositions.append(JsonData.Object([json_member("aggregate", json_text("unknown")), json_member("assemblies", texts([subject_id]))]))
 	} else {
 		compositions
 	}
@@ -1525,21 +1525,21 @@ visible_compositions = |coverage, visible, unresolved| {
 
 ## Who supplied something, in CycloneDX: an organization is a supplier, a
 ## person an author.
-supplied : Str -> List({ name : Str, value : JsonData })
-supplied = |producer|
+supplier_members : Str -> List({ name : Str, value : JsonData })
+supplier_members = |producer|
 	if producer.starts_with("Organization: ") {
-		[member("supplier", JsonData.Object([member("name", text(producer.drop_prefix("Organization: ")))]))]
+		[json_member("supplier", JsonData.Object([json_member("name", json_text(producer.drop_prefix("Organization: ")))]))]
 	} else if producer.starts_with("Person: ") {
-		[member("authors", JsonData.Array([JsonData.Object([member("name", text(producer.drop_prefix("Person: ")))])]))]
+		[json_member("authors", JsonData.Array([JsonData.Object([json_member("name", json_text(producer.drop_prefix("Person: ")))])]))]
 	} else {
 		[]
 	}
 
 sha256_hashes : Str -> List({ name : Str, value : JsonData })
-sha256_hashes = |digest| when(!digest.is_empty(), [member("hashes", JsonData.Array([JsonData.Object([member("alg", text("SHA-256")), member("content", text(digest))])]))])
+sha256_hashes = |digest| when(!digest.is_empty(), [json_member("hashes", JsonData.Array([JsonData.Object([json_member("alg", json_text("SHA-256")), json_member("content", json_text(digest))])]))])
 
 references : List({ type : Str, url : Str }) -> List({ name : Str, value : JsonData })
-references = |listed| when(!listed.is_empty(), [member("externalReferences", JsonData.Array(listed.map(|reference| JsonData.Object([member("type", text(reference.type)), member("url", text(reference.url))]))))])
+references = |listed| when(!listed.is_empty(), [json_member("externalReferences", JsonData.Array(listed.map(|reference| JsonData.Object([json_member("type", json_text(reference.type)), json_member("url", json_text(reference.url))]))))])
 
 ## A CycloneDX assembly has one parent and each bom-ref occurs once. The
 ## inventory may describe a DAG, but it cannot render a shared child as two
@@ -1590,7 +1590,7 @@ assemblies = |components, edges, parent| {
 			id = (component.field("bom-ref") ?? JsonData.Null).string() ?? ""
 			nested = assemblies(components, edges, id)
 			match component {
-				Object(fields) => JsonData.Object(fields.concat(when(!nested.is_empty(), [member("components", JsonData.Array(nested))])))
+				Object(fields) => JsonData.Object(fields.concat(when(!nested.is_empty(), [json_member("components", JsonData.Array(nested))])))
 				_ => component
 			}
 		},
@@ -1612,8 +1612,8 @@ coverage_compositions = |coverage| coverage.keep_if(|claim| !claim.component.is_
 			"unknown"
 		}
 		JsonData.Object([
-			member("aggregate", text(aggregate)),
-			member(
+			json_member("aggregate", json_text(aggregate)),
+			json_member(
 				if claim.aspect == "assembly" {
 					"assemblies"
 				} else {
@@ -1635,20 +1635,20 @@ cyclonedx = |inventory, subject, context| {
 	flat_components = inventory.components.keep_if(|component| visible.contains(component.id)).map(
 		|component|
 			JsonData.Object(
-				[member("type", text(if (component.kind == "unknown") "library" else component.kind)), member("bom-ref", text(component.id)), member("name", text(component.name)), member("version", text(component.version))]
-					.concat(supplied(component.producer))
-					.append(member("scope", text(component_scope(required, build, component.id))))
+				[json_member("type", json_text(if (component.kind == "unknown") "library" else component.kind)), json_member("bom-ref", json_text(component.id)), json_member("name", json_text(component.name)), json_member("version", json_text(component.version))]
+					.concat(supplier_members(component.producer))
+					.append(json_member("scope", json_text(component_scope(required, build, component.id))))
 					.concat(sha256_hashes(component.sha256))
-					.concat(when(expression(component.license), [member("licenses", JsonData.Array([JsonData.Object([member("expression", text(component.license))])]))]))
-					.concat(when(!package_url(component).is_empty(), [member("purl", text(package_url(component)))]))
-					.concat(when(component.copyright != "NOASSERTION", [member("copyright", text(component.copyright))]))
+					.concat(when(expression(component.license), [json_member("licenses", JsonData.Array([JsonData.Object([json_member("expression", json_text(component.license))])]))]))
+					.concat(when(!package_url(component).is_empty(), [json_member("purl", json_text(package_url(component)))]))
+					.concat(when(component.copyright != "NOASSERTION", [json_member("copyright", json_text(component.copyright))]))
 					.concat(
 						references(
 							component.source_refs.concat(if (component.download == "NOASSERTION") [] else [{ type: "distribution", url: component.download }])
 								.concat(if (component.license.contains("LicenseRef-") and !component.license_url.is_empty() and component.license_url != "NOASSERTION") [{ type: "license", url: component.license_url }] else []),
 						),
 					)
-					.append(member("properties", JsonData.Array([property("blueprint:kind", component.kind), property("blueprint:attribution", component.attribution), property("blueprint:identity", component.identity), property("blueprint:origin", component.origin), property("blueprint:target", component.target), property("blueprint:modifications", component.modified)].concat(if (component.license == "NONE") [property("blueprint:license", "NONE")] else [])))),
+					.append(json_member("properties", JsonData.Array([property_json("blueprint:kind", component.kind), property_json("blueprint:attribution", component.attribution), property_json("blueprint:identity", component.identity), property_json("blueprint:origin", component.origin), property_json("blueprint:target", component.target), property_json("blueprint:modifications", component.modified)].concat(if (component.license == "NONE") [property_json("blueprint:license", "NONE")] else [])))),
 			),
 	)
 	# A proved component can have a containment parent whose inclusion is
@@ -1658,45 +1658,45 @@ cyclonedx = |inventory, subject, context| {
 	components = assemblies(flat_components, visible_edges, "")
 	contained = assemblies(flat_components, visible_edges, subject_id)
 	metadata_component = JsonData.Object(
-		[member("type", text(if (subject.kind == "unknown") "file" else subject.kind)), member("bom-ref", text(subject_id)), member("name", text(subject.filename)), member("version", text(subject.version))]
-			.concat(supplied(subject.producer))
-			.concat(when(expression(subject.license), [member("licenses", JsonData.Array([JsonData.Object([member("expression", text(subject.license))])]))]))
-			.concat(when(subject.copyright != "NOASSERTION", [member("copyright", text(subject.copyright))]))
+		[json_member("type", json_text(if (subject.kind == "unknown") "file" else subject.kind)), json_member("bom-ref", json_text(subject_id)), json_member("name", json_text(subject.filename)), json_member("version", json_text(subject.version))]
+			.concat(supplier_members(subject.producer))
+			.concat(when(expression(subject.license), [json_member("licenses", JsonData.Array([JsonData.Object([json_member("expression", json_text(subject.license))])]))]))
+			.concat(when(subject.copyright != "NOASSERTION", [json_member("copyright", json_text(subject.copyright))]))
 			.concat(sha256_hashes(subject.sha256))
 			.concat(references((if (subject.url == "NOASSERTION") [] else [{ type: "distribution", url: subject.url }]).concat(if (subject.license_url.is_empty() or subject.license_url == "NOASSERTION") [] else [{ type: "license", url: subject.license_url }])))
-			.append(member("properties", JsonData.Array([property("blueprint:kind", subject.kind), property("blueprint:attribution", subject.attribution), property("blueprint:license", subject.license), property("blueprint:license-url", subject.license_url), property("blueprint:target", subject.target), property("blueprint:digest-kind", "final-deliverable-sha256")])))
-			.concat(when(!contained.is_empty(), [member("components", JsonData.Array(contained))])),
+			.append(json_member("properties", JsonData.Array([property_json("blueprint:kind", subject.kind), property_json("blueprint:attribution", subject.attribution), property_json("blueprint:license", subject.license), property_json("blueprint:license-url", subject.license_url), property_json("blueprint:target", subject.target), property_json("blueprint:digest-kind", "final-deliverable-sha256")])))
+			.concat(when(!contained.is_empty(), [json_member("components", JsonData.Array(contained))])),
 	)
 	creator = if context.author.starts_with("Person: ") {
-		member("authors", JsonData.Array([JsonData.Object([member("name", text(context.author.drop_prefix("Person: ")))])]))
+		json_member("authors", JsonData.Array([JsonData.Object([json_member("name", json_text(context.author.drop_prefix("Person: ")))])]))
 	} else {
-		member("manufacturer", JsonData.Object([member("name", text(context.author.drop_prefix("Organization: ")))]))
+		json_member("manufacturer", JsonData.Object([json_member("name", json_text(context.author.drop_prefix("Organization: ")))]))
 	}
 	metadata = JsonData.Object([
-		member("timestamp", text(context.created)),
-		member("lifecycles", JsonData.Array([JsonData.Object([member("phase", text("build"))])])),
-		member("tools", JsonData.Object([member("components", JsonData.Array([JsonData.Object([member("type", text("application")), member("name", text(context.generator.drop_prefix("Tool: ")))])]))])),
+		json_member("timestamp", json_text(context.created)),
+		json_member("lifecycles", JsonData.Array([JsonData.Object([json_member("phase", json_text("build"))])])),
+		json_member("tools", JsonData.Object([json_member("components", JsonData.Array([JsonData.Object([json_member("type", json_text("application")), json_member("name", json_text(context.generator.drop_prefix("Tool: ")))])]))])),
 		creator,
-		member("component", metadata_component),
-		member("properties", JsonData.Array([property("blueprint:namespace", context.namespace), property("blueprint:evidence", evidence(inventory, subject, context)), property("blueprint:cyclonedx-profile", "standard-evidence-v2"), property("blueprint:unresolved-count", candidates.len().to_str())])),
+		json_member("component", metadata_component),
+		json_member("properties", JsonData.Array([property_json("blueprint:namespace", context.namespace), property_json("blueprint:evidence", evidence(inventory, subject, context)), property_json("blueprint:cyclonedx-profile", "standard-evidence-v2"), property_json("blueprint:unresolved-count", candidates.len().to_str())])),
 	])
 	dependencies = dependency_ids(visible_edges, inventory.coverage, visible).map(
 		|ref| {
 			depends = unique(inventory.relationships.keep_if(|edge| edge.from == ref and edge.relation == "dependsOn" and visible.contains(edge.to)).map(|edge| edge.to))
-			JsonData.Object([member("ref", text(ref))].concat(when(!depends.is_empty(), [member("dependsOn", texts(depends))])))
+			JsonData.Object([json_member("ref", json_text(ref))].concat(when(!depends.is_empty(), [json_member("dependsOn", texts(depends))])))
 		},
 	)
 	revision = U64.from_str(context.revision) ?? 1
 	JsonData.Object([
-		member("bomFormat", text(CycloneDx.format)),
-		member("specVersion", text(CycloneDx.version)),
-		member("serialNumber", text(serial_number(context.namespace))),
-		member("version", JsonData.Number((if (revision == 0) 1 else revision).to_str())),
-		member("metadata", metadata),
-		member("components", JsonData.Array(components)),
-		member("dependencies", JsonData.Array(dependencies)),
-		member("compositions", JsonData.Array(visible_compositions(inventory.coverage, visible, !candidates.is_empty()))),
-		member("properties", JsonData.Array(inventory.relationships.map(|edge| property("blueprint:relationship", Json.to_str(edge))).concat(candidates.map(|component| property("blueprint:unresolved-component", Json.to_str(component)))))),
+		json_member("bomFormat", json_text(CycloneDx.format)),
+		json_member("specVersion", json_text(CycloneDx.version)),
+		json_member("serialNumber", json_text(serial_number(context.namespace))),
+		json_member("version", JsonData.Number((if (revision == 0) 1 else revision).to_str())),
+		json_member("metadata", metadata),
+		json_member("components", JsonData.Array(components)),
+		json_member("dependencies", JsonData.Array(dependencies)),
+		json_member("compositions", JsonData.Array(visible_compositions(inventory.coverage, visible, !candidates.is_empty()))),
+		json_member("properties", JsonData.Array(inventory.relationships.map(|edge| property_json("blueprint:relationship", Json.to_str(edge))).concat(candidates.map(|component| property_json("blueprint:unresolved-component", Json.to_str(component)))))),
 	])
 }
 
@@ -2206,8 +2206,8 @@ migrate_input = |tree| match tree {
 		component = keys.contains("origin") and keys.contains("producer") and keys.contains("identity")
 		subject = keys.contains("filename") and keys.contains("url") and keys.contains("target")
 		coverage = keys.contains("scope") and keys.contains("status") and keys.contains("reason")
-		defaults = if (component) [member("kind", text("unknown")), member("copyright", text("NOASSERTION")), member("attribution", text("NOASSERTION")), member("package_url", text("")), member("source_refs", JsonData.Array([]))] else if (subject) [member("kind", text("file")), member("producer", text("NOASSERTION")), member("license", text("NOASSERTION")), member("license_url", text("")), member("copyright", text("NOASSERTION")), member("attribution", text("NOASSERTION"))] else if (coverage) [member("component", text("")), member("aspect", text(""))] else []
-		JsonData.Object(members.map(|entry| { name: entry.name, value: if (entry.name == "profile" and entry.value == text("blueprint-spdx-3.0-v1")) text(Sbom.profile) else migrate_input(entry.value) }).concat(defaults.keep_if(|entry| !keys.contains(entry.name))))
+		defaults = if (component) [json_member("kind", json_text("unknown")), json_member("copyright", json_text("NOASSERTION")), json_member("attribution", json_text("NOASSERTION")), json_member("package_url", json_text("")), json_member("source_refs", JsonData.Array([]))] else if (subject) [json_member("kind", json_text("file")), json_member("producer", json_text("NOASSERTION")), json_member("license", json_text("NOASSERTION")), json_member("license_url", json_text("")), json_member("copyright", json_text("NOASSERTION")), json_member("attribution", json_text("NOASSERTION"))] else if (coverage) [json_member("component", json_text("")), json_member("aspect", json_text(""))] else []
+		JsonData.Object(members.map(|entry| { name: entry.name, value: if (entry.name == "profile" and entry.value == json_text("blueprint-spdx-3.0-v1")) json_text(Sbom.profile) else migrate_input(entry.value) }).concat(defaults.keep_if(|entry| !keys.contains(entry.name))))
 	}
 	_ => tree
 }
