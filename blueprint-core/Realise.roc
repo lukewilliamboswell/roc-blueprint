@@ -539,18 +539,18 @@ stub = Provider.{
 		match request {
 			Request.Run("broken", _) => Err(Unrealisable("unsupported Nix target riscv64-linux"))
 			Request.Run("unpinned", _) => Err(InvalidLock("the lock has no nix hint"))
-			Request.Run(name, extra) => Ok(Steps.{ steps: [provided(Run(name), ["nix", "develop", "${layout.generated_root}#${system}.${name}", "--command"].concat(extra), layout, [VerifyTree({ path: "/project/assets", digest: "sha256:00" })])] })
-			Request.Shell(name) => Ok(Steps.{ steps: [provided(Shell(name), ["nix", "develop", "${layout.generated_root}#${system}.${name}"], layout, [])] })
-			Request.Build(name) => Ok(Steps.{ steps: [provided(Build(name), ["nix", "build", name], layout, [])] })
-			Request.Generate => Ok(Steps.{ steps: [provided(Generate, [], layout, [])] })
+			Request.Run(name, extra) => Ok(Steps.{ steps: [provided_step(Run(name), ["nix", "develop", "${layout.generated_root}#${system}.${name}", "--command"].concat(extra), layout, [VerifyTree({ path: "/project/assets", digest: "sha256:00" })])] })
+			Request.Shell(name) => Ok(Steps.{ steps: [provided_step(Shell(name), ["nix", "develop", "${layout.generated_root}#${system}.${name}"], layout, [])] })
+			Request.Build(name) => Ok(Steps.{ steps: [provided_step(Build(name), ["nix", "build", name], layout, [])] })
+			Request.Generate => Ok(Steps.{ steps: [provided_step(Generate, [], layout, [])] })
 			Request.Workflow(_) => Err(Unrealisable("workflow must expand into atomic requests"))
 		},
 	resolve: |_spec, _system, _layout, _update| Err("not resolved here"),
 	lock_from_native: |_spec, _layout, _text, _trees| Err("not resolved here"),
 }
 
-provided : [Generate, Shell(Str), Run(Str), Build(Str)], List(Str), Layout, List(Steps.Operation) -> Steps.Step
-provided = |action, argv, layout, operations| { action, files: [{ path: "${layout.generated_root}/flake.nix", contents: "{ }" }], argv, artifacts: [], operations }
+provided_step : [Generate, Shell(Str), Run(Str), Build(Str)], List(Str), Layout, List(Steps.Operation) -> Steps.Step
+provided_step = |action, argv, layout, operations| { action, files: [{ path: "${layout.generated_root}/flake.nix", contents: "{ }" }], argv, artifacts: [], operations }
 
 unix : Layout
 unix = Layout.{ project_root: "/project", workspace: "/project/.blueprint", generated_root: "/project/.blueprint", lock_path: "/project/Blueprint.lock" }
@@ -621,8 +621,8 @@ sample = {
 }
 
 ## A Lock that has resolved every program of `sample`.
-locked : Lock
-locked = Lock.{
+locked_fixture : Lock
+locked_fixture = Lock.{
 	format: Lock.current_format,
 	intent: Lock.intent_of(sample),
 	sources: [],
@@ -656,18 +656,18 @@ supplied_for = |environment| [
 
 # A task with nothing to supply is its argv, with the caller's arguments last,
 # and no provider is asked: none is needed on the machine.
-expect planned(sample, Request.Run("hello", ["extra"]), "x86_64-linux", unix, locked) == Ok([{ action: Run("hello"), files: [], argv: ["hello", "configured", "extra"], artifacts: [], operations: [] }])
-expect Realise.plan(sample, Request.Run("hello", []), "x86_64-linux", unix, locked, []).map_ok(|steps| steps.steps.len()) == Ok(1)
+expect planned(sample, Request.Run("hello", ["extra"]), "x86_64-linux", unix, locked_fixture) == Ok([{ action: Run("hello"), files: [], argv: ["hello", "configured", "extra"], artifacts: [], operations: [] }])
+expect Realise.plan(sample, Request.Run("hello", []), "x86_64-linux", unix, locked_fixture, []).map_ok(|steps| steps.steps.len()) == Ok(1)
 
 # What the Core supplies comes first and in the order an executor needs: the
 # machine's own programs are checked before anything is downloaded, programs
 # carry every URL in order with the Lock's digest and length, and inherited
 # ones lead.
-expect planned(sample, Request.Run("check", ["--verbose"]), "x86_64-linux", unix, locked) == Ok([{ action: Run("check"), files: [], argv: ["roc-stable", "version", "--verbose"], artifacts: [], operations: supplied_for("dev") }])
+expect planned(sample, Request.Run("check", ["--verbose"]), "x86_64-linux", unix, locked_fixture) == Ok([{ action: Run("check"), files: [], argv: ["roc-stable", "version", "--verbose"], artifacts: [], operations: supplied_for("dev") }])
 
 # Elsewhere the program is that System's download; a script is left to its
 # first line, and a path in the project is named from the project root.
-expect planned(sample, Request.Run("script", ["extra"]), "aarch64-darwin", unix, locked) == Ok([
+expect planned(sample, Request.Run("script", ["extra"]), "aarch64-darwin", unix, locked_fixture) == Ok([
 	{
 		action: Run("script"),
 		files: [],
@@ -679,7 +679,7 @@ expect planned(sample, Request.Run("script", ["extra"]), "aarch64-darwin", unix,
 
 # Windows does not read a script's first line: roc-stable starts it, with the
 # script's own path and then its arguments.
-expect planned(sample, Request.Run("script", ["extra"]), "x86_64-windows", windows, locked) == Ok([
+expect planned(sample, Request.Run("script", ["extra"]), "x86_64-windows", windows, locked_fixture) == Ok([
 	{
 		action: Run("script"),
 		files: [],
@@ -690,12 +690,12 @@ expect planned(sample, Request.Run("script", ["extra"]), "x86_64-windows", windo
 ])
 
 # Without the program there is nothing to start the script with, there alone.
-expect planned(sample, Request.Run("bare", []), "x86_64-windows", windows, locked) == Err(["task bare runs the Roc script scripts/check_all.roc, which roc-stable starts; give environment plain that program, as in Programs([Fetch(\"roc-stable\", Recipes.roc_nightly(\"<tag>\"))])"])
-expect planned(sample, Request.Run("bare", []), "x86_64-linux", unix, locked).map_ok(|steps| steps.map(|step| step.argv)) == Ok([["/project/scripts/check_all.roc"]])
+expect planned(sample, Request.Run("bare", []), "x86_64-windows", windows, locked_fixture) == Err(["task bare runs the Roc script scripts/check_all.roc, which roc-stable starts; give environment plain that program, as in Programs([Fetch(\"roc-stable\", Recipes.roc_nightly(\"<tag>\"))])"])
+expect planned(sample, Request.Run("bare", []), "x86_64-linux", unix, locked_fixture).map_ok(|steps| steps.map(|step| step.argv)) == Ok([["/project/scripts/check_all.roc"]])
 
 # A program in the project is named in full, in either Windows spelling; only
 # the program a task starts is rewritten, never an argument.
-expect planned(sample, Request.Run("local", []), "x86_64-windows", windows, locked).map_ok(|steps| steps.map(|step| step.argv)) == Ok([["D:/a/project/tools/report", "roc-stable"]])
+expect planned(sample, Request.Run("local", []), "x86_64-windows", windows, locked_fixture).map_ok(|steps| steps.map(|step| step.argv)) == Ok([["D:/a/project/tools/report", "roc-stable"]])
 expect Realise.in_project("./tools/../bin/report", "x86_64-linux", unix) == "/project/bin/report"
 expect Realise.in_project("../shared/report", "x86_64-windows", windows) == "D:/a/shared/report"
 expect Realise.in_project("../../../report.exe", "x86_64-windows", windows) == "D:/report.exe"
@@ -705,7 +705,7 @@ expect ["report", "/usr/bin/report", "C:/tools/report.exe", "C:\\tools\\report.e
 
 # A provider is asked only for an environment that has one of its tools. Its
 # step is kept as it is, after what the Core supplies for the same environment.
-expect planned(sample, Request.Run("host", ["-Doptimize"]), "x86_64-linux", unix, locked) == Ok([
+expect planned(sample, Request.Run("host", ["-Doptimize"]), "x86_64-linux", unix, locked_fixture) == Ok([
 	{
 		action: Run("host"),
 		files: [{ path: "/project/.blueprint/flake.nix", contents: "{ }" }],
@@ -717,58 +717,58 @@ expect planned(sample, Request.Run("host", ["-Doptimize"]), "x86_64-linux", unix
 
 # A shell is planned as a task is. With no package tool it has no argv: the
 # executor starts the caller's own shell with what was supplied.
-expect planned(sample, Request.Shell("default"), "x86_64-linux", unix, locked) == Ok([{ action: Shell("default"), files: [], argv: [], artifacts: [], operations: supplied_for("dev") }])
-expect planned(sample, Request.Shell("plain"), "x86_64-linux", unix, locked) == Ok([{ action: Shell("plain"), files: [], argv: [], artifacts: [], operations: [] }])
-expect planned(sample, Request.Shell("host"), "x86_64-linux", unix, locked).map_ok(|steps| steps.map(|step| (step.argv, step.operations))) == Ok([(["nix", "develop", "/project/.blueprint#x86_64-linux.host"], supplied_for("host"))])
+expect planned(sample, Request.Shell("default"), "x86_64-linux", unix, locked_fixture) == Ok([{ action: Shell("default"), files: [], argv: [], artifacts: [], operations: supplied_for("dev") }])
+expect planned(sample, Request.Shell("plain"), "x86_64-linux", unix, locked_fixture) == Ok([{ action: Shell("plain"), files: [], argv: [], artifacts: [], operations: [] }])
+expect planned(sample, Request.Shell("host"), "x86_64-linux", unix, locked_fixture).map_ok(|steps| steps.map(|step| (step.argv, step.operations))) == Ok([(["nix", "develop", "/project/.blueprint#x86_64-linux.host"], supplied_for("host"))])
 
 # A build is the provider's whole, even when its environment has no tool:
 # its sandbox is then that of the first declared source a provider supplies,
 # here the second declared. A project with no such source cannot build, and
 # is told what to declare, with what it does declare.
-expect planned(sample, Request.Build("app"), "x86_64-linux", unix, locked) == Ok([{ action: Build("app"), files: [{ path: "/project/.blueprint/flake.nix", contents: "{ }" }], argv: ["nix", "build", "app"], artifacts: [], operations: [] }])
+expect planned(sample, Request.Build("app"), "x86_64-linux", unix, locked_fixture) == Ok([{ action: Build("app"), files: [{ path: "/project/.blueprint/flake.nix", contents: "{ }" }], argv: ["nix", "build", "app"], artifacts: [], operations: [] }])
 expect {
 	bare = { ..sample, resolvers: [], workflows: [], tasks: [], shells: [], environments: sample.environments.keep_if(|environment| environment.tools.is_empty()), build_executors: [{ build: "bare", executor: "native" }], builds: [{ name: "bare", environment: "plain", inputs: [], needs: [], run: ["true"], output: "out" }] }
-	planned(bare, Request.Build("bare"), "x86_64-linux", unix, locked).map_ok(|steps| steps.map(|step| step.argv)) == Ok([["nix", "build", "bare"]])
-		and planned({ ..bare, sources: [] }, Request.Build("bare"), "x86_64-linux", unix, locked) == Err(["executor native bootstrap source nix is not owned by nix"])
-		and planned({ ..bare, sources: sample.sources.take_first(1) }, Request.Build("bare"), "x86_64-linux", unix, locked) == Err(["executor native bootstrap source nix is not owned by nix"])
+	planned(bare, Request.Build("bare"), "x86_64-linux", unix, locked_fixture).map_ok(|steps| steps.map(|step| step.argv)) == Ok([["nix", "build", "bare"]])
+		and planned({ ..bare, sources: [] }, Request.Build("bare"), "x86_64-linux", unix, locked_fixture) == Err(["executor native bootstrap source nix is not owned by nix"])
+		and planned({ ..bare, sources: sample.sources.take_first(1) }, Request.Build("bare"), "x86_64-linux", unix, locked_fixture) == Err(["executor native bootstrap source nix is not owned by nix"])
 }
 
 # A sandbox holds nothing of the machine, so a build whose own environment
 # fetches or expects is refused; one that only depends on such a build is too.
-expect planned(sample, Request.Build("fetched"), "x86_64-linux", unix, locked) == Err(["fixture executor rejects downloaded tools"])
+expect planned(sample, Request.Build("fetched"), "x86_64-linux", unix, locked_fixture) == Err(["fixture executor rejects downloaded tools"])
 expect {
 	needing = { ..sample, build_executors: sample.build_executors.append({ build: "outer", executor: "native" }), builds: sample.builds.append({ name: "outer", environment: "builder", inputs: [], needs: ["fetched"], run: ["true"], output: "out" }) }
-	planned(needing, Request.Build("outer"), "x86_64-linux", unix, locked) == Err(["fixture executor rejects downloaded tools"])
+	planned(needing, Request.Build("outer"), "x86_64-linux", unix, locked_fixture) == Err(["fixture executor rejects downloaded tools"])
 }
 
 # Only a provider generates files, and only one that supplies a declared
 # source: a project that declares none, or only another provider's, has
 # nothing generated for it.
-expect planned(sample, Request.Generate, "x86_64-linux", unix, locked) == Ok([{ action: Generate, files: [{ path: "/project/.blueprint/flake.nix", contents: "{ }" }], argv: [], artifacts: [], operations: [] }])
-expect Realise.plan(sample, Request.Generate, "x86_64-linux", unix, locked, []).map_ok(|steps| steps.steps) == Ok([])
+expect planned(sample, Request.Generate, "x86_64-linux", unix, locked_fixture) == Ok([{ action: Generate, files: [{ path: "/project/.blueprint/flake.nix", contents: "{ }" }], argv: [], artifacts: [], operations: [] }])
+expect Realise.plan(sample, Request.Generate, "x86_64-linux", unix, locked_fixture, []).map_ok(|steps| steps.steps) == Ok([])
 expect {
 	fetching = { ..sample, executors: [], environments: sample.environments.keep_if(|environment| environment.tools.is_empty()), shells: [], tasks: [], builds: [], build_executors: [], resolvers: [], workflows: [] }
-	planned({ ..fetching, sources: [] }, Request.Generate, "x86_64-linux", unix, locked) == Ok([])
-		and planned({ ..fetching, sources: [{ name: "channel", provider: { name: "guix", version: 1, ref: "https://example.test/guix.git" } }] }, Request.Generate, "x86_64-linux", unix, locked) == Ok([])
-		and planned(fetching, Request.Generate, "x86_64-linux", unix, locked).map_ok(|steps| steps.len()) == Ok(1)
+	planned({ ..fetching, sources: [] }, Request.Generate, "x86_64-linux", unix, locked_fixture) == Ok([])
+		and planned({ ..fetching, sources: [{ name: "channel", provider: { name: "guix", version: 1, ref: "https://example.test/guix.git" } }] }, Request.Generate, "x86_64-linux", unix, locked_fixture) == Ok([])
+		and planned(fetching, Request.Generate, "x86_64-linux", unix, locked_fixture).map_ok(|steps| steps.len()) == Ok(1)
 }
 
 # A workflow is its tasks and builds in order, each planned once and repeated
 # whole; a step is the same in a workflow as alone.
 expect {
-	hello = planned(sample, Request.Run("hello", []), "x86_64-linux", unix, locked)?
-	check = planned(sample, Request.Run("check", ["--verbose"]), "x86_64-linux", unix, locked)?
-	artifact = planned(sample, Request.Build("app"), "x86_64-linux", unix, locked)?
-	host = planned(sample, Request.Run("host", []), "x86_64-linux", unix, locked)?
-	planned(sample, Request.Workflow("ci"), "x86_64-linux", unix, locked) == Ok(hello.concat(check).concat(artifact).concat(hello).concat(host))
-		and planned(sample, Request.Workflow("empty"), "x86_64-linux", unix, locked) == Ok([])
+	hello = planned(sample, Request.Run("hello", []), "x86_64-linux", unix, locked_fixture)?
+	check = planned(sample, Request.Run("check", ["--verbose"]), "x86_64-linux", unix, locked_fixture)?
+	artifact = planned(sample, Request.Build("app"), "x86_64-linux", unix, locked_fixture)?
+	host = planned(sample, Request.Run("host", []), "x86_64-linux", unix, locked_fixture)?
+	planned(sample, Request.Workflow("ci"), "x86_64-linux", unix, locked_fixture) == Ok(hello.concat(check).concat(artifact).concat(hello).concat(host))
+		and planned(sample, Request.Workflow("empty"), "x86_64-linux", unix, locked_fixture) == Ok([])
 }
 
 # Everything that stops a workflow is reported together and once, before any
 # step exists: an unavailable program, a source no provider supplies, what
 # the Core cannot supply and what the provider refuses for one task, and a
 # build that cannot have its programs. The repeated task adds nothing.
-expect planned(sample, Request.Workflow("doomed"), "aarch64-darwin", unix, locked) == Err([
+expect planned(sample, Request.Workflow("doomed"), "aarch64-darwin", unix, locked_fixture) == Err([
 	"task check: program tool is not available for aarch64-darwin (its recipe answers Unavailable)",
 	"environment foreign takes tools from the source guix (guix v1), which no provider of this blueprint supplies",
 	"task broken: program tool is not available for aarch64-darwin (its recipe answers Unavailable)",
@@ -777,9 +777,9 @@ expect planned(sample, Request.Workflow("doomed"), "aarch64-darwin", unix, locke
 ])
 
 # A provider's own refusal, of the request or of the Lock, is the plan's.
-expect planned(sample, Request.Run("unpinned", []), "x86_64-linux", unix, locked) == Err(["the lock has no nix hint"])
-expect planned(sample, Request.Run("foreign", []), "x86_64-linux", unix, locked) == Err(["environment foreign takes tools from the source guix (guix v1), which no provider of this blueprint supplies"])
-expect Realise.plan(sample, Request.Run("host", []), "x86_64-linux", unix, locked, []).map_ok(|steps| steps.steps) == Err(["environment host takes tools from the source nix (nix v1), which no provider of this blueprint supplies"])
+expect planned(sample, Request.Run("unpinned", []), "x86_64-linux", unix, locked_fixture) == Err(["the lock has no nix hint"])
+expect planned(sample, Request.Run("foreign", []), "x86_64-linux", unix, locked_fixture) == Err(["environment foreign takes tools from the source guix (guix v1), which no provider of this blueprint supplies"])
+expect Realise.plan(sample, Request.Run("host", []), "x86_64-linux", unix, locked_fixture, []).map_ok(|steps| steps.steps) == Err(["environment host takes tools from the source nix (nix v1), which no provider of this blueprint supplies"])
 
 # An environment cannot be entered by two providers at once.
 expect {
@@ -793,52 +793,52 @@ expect {
 			},
 	}
 	mixed = { ..sample, environments: sample.environments.append({ name: "mixed", parents: ["foreign"], tools: [{ source: "nix", name: "zig" }], overlays: [] }), tasks: sample.tasks.append({ name: "mixed", environment: "mixed", run: ["true"] }) }
-	Realise.plan(mixed, Request.Run("mixed", []), "x86_64-linux", unix, locked, [stub, guix]).map_ok(|steps| steps.steps.len()) == Err(["environment mixed takes tools from sources of several providers: guix, nix"])
-		and Realise.plan(mixed, Request.Run("foreign", []), "x86_64-linux", unix, locked, [stub, guix]).map_ok(|steps| steps.steps.len()) == Ok(1)
+	Realise.plan(mixed, Request.Run("mixed", []), "x86_64-linux", unix, locked_fixture, [stub, guix]).map_ok(|steps| steps.steps.len()) == Err(["environment mixed takes tools from sources of several providers: guix, nix"])
+		and Realise.plan(mixed, Request.Run("foreign", []), "x86_64-linux", unix, locked_fixture, [stub, guix]).map_ok(|steps| steps.steps.len()) == Ok(1)
 }
 
 # A program the Lock has not resolved, or resolved from other URLs, is named
 # with the command that resolves it; every such program is, in one answer.
 expect {
-	stale = { ..locked, fetched: [{ name: "roc-stable", system: "x86_64-linux", urls: ["https://example.test/older.tar.gz"], sha256: roc_sha, size: 1, obtained: Computed, served: [], witness: "" }] }
+	stale = { ..locked_fixture, fetched: [{ name: "roc-stable", system: "x86_64-linux", urls: ["https://example.test/older.tar.gz"], sha256: roc_sha, size: 1, obtained: Computed, served: [], witness: "" }] }
 	planned(sample, Request.Run("check", []), "x86_64-linux", unix, stale) == Err([
 		"roc-stable for x86_64-linux: Blueprint.roc now names https://example.test/roc-x86_64-linux.tar.gz, https://mirror.example.test/roc-x86_64-linux.tar.gz, the lock https://example.test/older.tar.gz; run blueprint update roc-stable",
 		"tool for x86_64-linux is not in Blueprint.lock; run blueprint update",
 	])
-		and planned(sample, Request.Run("check", []), "x86_64-linux", unix, { ..locked, fetched: [] }) == Err(["roc-stable for x86_64-linux is not in Blueprint.lock; run blueprint update", "tool for x86_64-linux is not in Blueprint.lock; run blueprint update"])
+		and planned(sample, Request.Run("check", []), "x86_64-linux", unix, { ..locked_fixture, fetched: [] }) == Err(["roc-stable for x86_64-linux is not in Blueprint.lock; run blueprint update", "tool for x86_64-linux is not in Blueprint.lock; run blueprint update"])
 		# Another System's entry is not this one's.
 		and planned(sample, Request.Run("script", []), "aarch64-darwin", unix, stale) == Err(["roc-stable for aarch64-darwin is not in Blueprint.lock; run blueprint update"])
 		# A task that fetches nothing does not read them.
-		and planned(sample, Request.Run("hello", []), "x86_64-linux", unix, { ..locked, fetched: [] }).is_ok()
+		and planned(sample, Request.Run("hello", []), "x86_64-linux", unix, { ..locked_fixture, fetched: [] }).is_ok()
 }
 
 # A digest that is not one is never handed to an executor to compare with.
 expect
 	["", "893c86d2", "sha256:${roc_sha}", roc_sha.replace_each("8", "G"), "${roc_sha}00"].all(
-		|sha256| planned(sample, Request.Run("script", []), "aarch64-darwin", unix, { ..locked, fetched: [{ name: "roc-stable", system: "aarch64-darwin", urls: roc_urls("aarch64-darwin"), sha256, size: 1, obtained: Computed, served: [], witness: "" }] }) == Err(["roc-stable for aarch64-darwin: Blueprint.lock holds no SHA-256 for it; run blueprint update roc-stable"]),
+		|sha256| planned(sample, Request.Run("script", []), "aarch64-darwin", unix, { ..locked_fixture, fetched: [{ name: "roc-stable", system: "aarch64-darwin", urls: roc_urls("aarch64-darwin"), sha256, size: 1, obtained: Computed, served: [], witness: "" }] }) == Err(["roc-stable for aarch64-darwin: Blueprint.lock holds no SHA-256 for it; run blueprint update roc-stable"]),
 	)
 
 # The request is refused whole before planning: an invalid project, a System
 # the project does not declare, an unknown name, a layout no plan can carry.
-expect planned({ ..sample, requires_: [] }, Request.Run("hello", []), "x86_64-linux", unix, locked) == Err(["build sources require feature: sources"])
-expect planned(sample, Request.Run("hello", []), "riscv64-linux", unix, locked) == Err(["target riscv64-linux is not declared by the project"])
-expect planned(sample, Request.Run("absent", []), "x86_64-linux", unix, locked) == Err(["unknown task: absent"])
-expect planned(sample, Request.Shell("absent"), "x86_64-linux", unix, locked) == Err(["unknown shell: absent"])
-expect planned(sample, Request.Build("absent"), "x86_64-linux", unix, locked) == Err(["unknown build: absent"])
-expect planned(sample, Request.Workflow("absent"), "x86_64-linux", unix, locked) == Err(["unknown workflow: absent"])
-expect planned(sample, Request.Run("hello", [Str.from_utf8([0]) ?? ""]), "x86_64-linux", unix, locked) == Err(["NUL in argv: hello"])
+expect planned({ ..sample, requires_: [] }, Request.Run("hello", []), "x86_64-linux", unix, locked_fixture) == Err(["build sources require feature: sources"])
+expect planned(sample, Request.Run("hello", []), "riscv64-linux", unix, locked_fixture) == Err(["target riscv64-linux is not declared by the project"])
+expect planned(sample, Request.Run("absent", []), "x86_64-linux", unix, locked_fixture) == Err(["unknown task: absent"])
+expect planned(sample, Request.Shell("absent"), "x86_64-linux", unix, locked_fixture) == Err(["unknown shell: absent"])
+expect planned(sample, Request.Build("absent"), "x86_64-linux", unix, locked_fixture) == Err(["unknown build: absent"])
+expect planned(sample, Request.Workflow("absent"), "x86_64-linux", unix, locked_fixture) == Err(["unknown workflow: absent"])
+expect planned(sample, Request.Run("hello", [Str.from_utf8([0]) ?? ""]), "x86_64-linux", unix, locked_fixture) == Err(["NUL in argv: hello"])
 expect
 	["project", "D:project", "D:\\a\\project", "D:/a/../project", "D:/a/\"project"].all(
-		|root| planned(sample, Request.Run("hello", []), "x86_64-windows", { ..windows, project_root: root }, locked) == Err(["layout paths must be normalized absolute paths"]),
+		|root| planned(sample, Request.Run("hello", []), "x86_64-windows", { ..windows, project_root: root }, locked_fixture) == Err(["layout paths must be normalized absolute paths"]),
 	)
 
 # A workflow's distinct requests share one allowance of text; a repeated
 # request is counted once, and a request on its own is not limited.
 expect {
-	once = Realise.plan_within(sample, Request.Workflow("ci"), "x86_64-linux", unix, Read(locked), [stub], 200).map_ok(|steps| steps.steps.len())
+	once = Realise.plan_within(sample, Request.Workflow("ci"), "x86_64-linux", unix, Read(locked_fixture), [stub], 200).map_ok(|steps| steps.steps.len())
 	once == Ok(5)
-		and Realise.plan_within(sample, Request.Workflow("ci"), "x86_64-linux", unix, Read(locked), [stub], 100).map_ok(|steps| steps.steps.len()) == Err(["workflow plan exceeds 16 MiB of distinct rendered requests"])
-		and Realise.plan_within(sample, Request.Run("host", []), "x86_64-linux", unix, Read(locked), [stub], 1).is_ok()
+		and Realise.plan_within(sample, Request.Workflow("ci"), "x86_64-linux", unix, Read(locked_fixture), [stub], 100).map_ok(|steps| steps.steps.len()) == Err(["workflow plan exceeds 16 MiB of distinct rendered requests"])
+		and Realise.plan_within(sample, Request.Run("host", []), "x86_64-linux", unix, Read(locked_fixture), [stub], 1).is_ok()
 }
 
 # What tasks need is read from the Spec alone, per System and per task: the
@@ -954,14 +954,14 @@ expect {
 	project = { ..Spec.empty("independent"), systems: ["x86_64-linux"], requires_: ["builds"], environments: [{ name: "empty", parents: [], tools: [], overlays: [] }], executors: [{ name: "native", provider: "fixture", source: "" }], build_executors: [{ build: "artifact", executor: "native" }], builds: [{ name: "artifact", environment: "empty", inputs: [], needs: [], run: ["produce"], output: "out" }] }
 	executor = { ..stub, name: "fixture", preflight: |_spec, _request, _system, _layout| Ok({}) }
 	unselected = { ..stub, name: "unused", preflight: |_spec, _request, _system, _layout| Err("must not be asked"), realise: |_spec, _request, _system, _layout, _lock| Err(Unrealisable("must not be asked")) }
-	Realise.plan(project, Request.Build("artifact"), "x86_64-linux", unix, locked, [executor, unselected]).map_ok(|steps| steps.steps) == Realise.plan(project, Request.Build("artifact"), "x86_64-linux", unix, locked, [unselected, executor]).map_ok(|steps| steps.steps) and Realise.preflight(project, Request.Build("artifact"), "x86_64-linux", unix, [executor, unselected]) == Ok({}) and Realise.preflight({ ..project, build_executors: [] }, Request.Build("artifact"), "x86_64-linux", unix, [executor]) == Err(["build artifact has no executor; declare Execute"])
+	Realise.plan(project, Request.Build("artifact"), "x86_64-linux", unix, locked_fixture, [executor, unselected]).map_ok(|steps| steps.steps) == Realise.plan(project, Request.Build("artifact"), "x86_64-linux", unix, locked_fixture, [unselected, executor]).map_ok(|steps| steps.steps) and Realise.preflight(project, Request.Build("artifact"), "x86_64-linux", unix, [executor, unselected]) == Ok({}) and Realise.preflight({ ..project, build_executors: [] }, Request.Build("artifact"), "x86_64-linux", unix, [executor]) == Err(["build artifact has no executor; declare Execute"])
 }
 
 # Downloaded tools are an executor capability, never a blanket Core refusal.
 expect {
 	project = { ..Spec.empty("download-executor"), systems: ["x86_64-linux"], requires_: ["builds", "programs"], environments: [{ name: "download", parents: [], tools: [], overlays: [] }], programs: [sample.programs.first()?], environment_programs: [{ environment: "download", programs: ["roc-stable"] }], executors: [{ name: "verified", provider: "fixture", source: "" }], build_executors: [{ build: "artifact", executor: "verified" }], builds: [{ name: "artifact", environment: "download", inputs: [], needs: [], run: ["roc-stable", "build"], output: "out" }] }
 	executor = { ..stub, name: "fixture", preflight: |_spec, _request, _system, _layout| Ok({}) }
-	Realise.preflight(project, Request.Build("artifact"), "x86_64-linux", unix, [executor]) == Ok({}) and Realise.plan(project, Request.Build("artifact"), "x86_64-linux", unix, locked, [executor]).is_ok()
+	Realise.preflight(project, Request.Build("artifact"), "x86_64-linux", unix, [executor]) == Ok({}) and Realise.plan(project, Request.Build("artifact"), "x86_64-linux", unix, locked_fixture, [executor]).is_ok()
 }
 
 expect {
@@ -989,7 +989,7 @@ expect {
 			_ => Err(Unrealisable("fixture adapter only enters task environments"))
 		},
 	}
-	Realise.plan(project, Request.Run("compile", []), "x86_64-linux", unix, locked, [stub, adapter]).map_ok(|steps| steps.steps.map(|step| step.argv)) == Ok([["fixture-env", "exec"]]) and Realise.preflight({ ..project, environments: [{ ..project.environments.first()?, tools: [{ source: "channel", name: "unsupported" }] }] }, Request.Run("compile", []), "x86_64-linux", unix, [adapter]) == Err(["fixture tools require a channel"])
+	Realise.plan(project, Request.Run("compile", []), "x86_64-linux", unix, locked_fixture, [stub, adapter]).map_ok(|steps| steps.steps.map(|step| step.argv)) == Ok([["fixture-env", "exec"]]) and Realise.preflight({ ..project, environments: [{ ..project.environments.first()?, tools: [{ source: "channel", name: "unsupported" }] }] }, Request.Run("compile", []), "x86_64-linux", unix, [adapter]) == Err(["fixture tools require a channel"])
 }
 
 # An executor's settings are validated by the provider that owns it, before

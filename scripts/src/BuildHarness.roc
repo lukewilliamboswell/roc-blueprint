@@ -64,7 +64,7 @@ BuildHarness := [].{
 	## Set to `1` to keep a passing run's temporary directory.
 	keep_variable = "BLUEPRINT_TEST_KEEP_TMP"
 
-	basic_cli = "https://github.com/roc-lang/basic-cli/releases/download/0.28.1/7brgwR8YUqfeGrkdfF1V4GPPN7DnP7ftqub9KcrTEZtr.tar.zst"
+	basic_cli = "https://github.com/roc-lang/basic-cli/releases/download/0.29.0/9WyaGWRAjfxQYBS6Q1BkXR3F1mauDvLUzQDaQmLVAWWC.tar.zst"
 
 	## `to` as seen from the directory `from`; both absolute. Roc refuses an
 	## absolute platform path.

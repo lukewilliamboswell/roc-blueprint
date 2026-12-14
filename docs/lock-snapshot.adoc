@@ -57,7 +57,7 @@ or Nix just to decode a report.
 
 From a Blueprint checkout, with the pinned product compiler available as
 `roc` (see <<build-and-test>>), build the example and export an existing
-project's committed lock. The fixture uses basic-cli 0.28.1.
+project's committed lock. The fixture uses basic-cli 0.29.0.
 
 [source,sh]
 ----
