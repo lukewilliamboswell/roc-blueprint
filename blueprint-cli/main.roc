@@ -38,6 +38,7 @@ import core.Sexpr
 import Bootstrap
 import Download
 import Paths
+import StoreUses
 import Published
 import Store
 import LockReport
@@ -67,6 +68,7 @@ Command : [
 	CompilerVersion,
 	LockShow({ json : Bool, names : List(Str) }),
 	StoreVerify({ json : Bool, repair : Bool }),
+	StorePrune({ keep : U64, unclaimed : Bool, dry_run : Bool }),
 	Gen,
 	Shell(Str),
 	Run({ task : Str, args : List(Str) }),
@@ -133,6 +135,14 @@ cli_for = |loaded| {
 					repair: Opt.flag({ short: "", long: "repair", help: "Replace a tree or record that differs, and remove a damaged archive." }),
 				}.Cli,
 				{ name: "verify", description: "Unpack every stored archive again and compare its trees and their records, with no download", mapper: |r| StoreVerify(r) },
+			),
+			SubCmd.finish(
+				{
+					keep: Opt.u64({ short: "", long: "keep", help: "Also keep the N most recently used earlier downloads of each program (default: 0).", default: Value(0) }),
+					unclaimed: Opt.flag({ short: "", long: "unclaimed", help: "Also remove downloads that no project has recorded using." }),
+					dry_run: Opt.flag({ short: "", long: "dry-run", help: "Say what would be removed, and remove nothing." }),
+				}.Cli,
+				{ name: "prune", description: "Remove this project's downloads that Blueprint.lock and Blueprint.roc no longer pin", mapper: |r| StorePrune(r) },
 			),
 		]),
 		{ name: "store", description: "Inspect the store of downloads", mapper: |c| c },
@@ -294,7 +304,9 @@ main! = |raw_args| {
 	# compiler overrides are observed. LockShow selects only its lock path;
 	# StoreVerify reads only the store; `-V`/`--version` prints the binary's
 	# own version without touching Blueprint.roc or running Roc.
+	# `store prune` reads this project's lock and Blueprint.roc, so it is not.
 	independent_query = match raw_args {
+		[first, second, ..] if first.to_bytes() == "store".to_utf8() and second.to_bytes() == "prune".to_utf8() => False
 		[first, ..] => ["compiler-version", "lock", "store"].any(|name| first.to_bytes() == name.to_utf8())
 			or (raw_args.len() == 1 and ["-V", "--version"].any(|flag| first.to_bytes() == flag.to_utf8()))
 		_ => False
@@ -342,6 +354,7 @@ run! = |command, loaded, context| {
 			match command {
 				LockShow({ json, names }) => inspect_lock!(json, names)
 				StoreVerify(options) => store_verify!(options)
+				StorePrune(options) => store_prune!(spec, options, ctx)
 				CompilerVersion => Stdout.line!(compiler_version.trim())
 				Gen => realise!(spec, Request.Generate, ctx)
 				Shell(name) => realise!(spec, Request.Shell(name), ctx)
@@ -389,6 +402,49 @@ store_verify! = |{ json, repair }| {
 		Err(StoreFailed("the store is not intact; `blueprint store verify --repair` makes what differs again from its archive"))
 	}
 }
+
+## `blueprint store prune`: remove what this project used from the store and
+## no longer pins (see StoreUses.plan). It downloads nothing, and removes
+## nothing another project has recorded using. Removing a download is never
+## unsafe: what is gone is fetched again by its digest when it is next used.
+store_prune! : Spec, { keep : U64, unclaimed : Bool, dry_run : Bool }, Context => Try({}, _)
+store_prune! = |spec, { keep, unclaimed, dry_run }, ctx| {
+	store = Store.root!().map_err(|message| StoreFailed(message))?
+	lock_path = ctx.layout.lock_path
+	lock = read_lock!(ctx.layout)?
+	file = Store.uses_path(store, lock_path)
+	record = Store.uses_of!(file) ?? StoreUses.empty(lock_path)
+	projects = Store.projects!(store).map_err(|message| StoreFailed(message))?
+	others = projects.live.keep_if(|other| other.lock != lock_path)
+	planned = StoreUses.plan({
+		record,
+		others,
+		pinned: lock.fetched.map(|entry| entry.sha256).concat(spec.source_files.map(|source| source.sha256)),
+		keep,
+		held: Store.held_digests!(store).map_err(|message| StoreFailed(message))?,
+		compilers: Bootstrap.compilers.map(|compiler| compiler.program.sha256),
+		unclaimed,
+	})
+	verb = if (dry_run) "would remove" else "removed"
+	var $freed = 0
+	for use in planned.remove {
+		size = Store.artifact_size!(store, use.sha256)
+		$freed = $freed + size
+		label = if (use.name.is_empty()) "a download no project recorded" else use.name
+		Stdout.line!("${verb} ${label} sha256:${use.sha256} (${megabytes(size)})")?
+		if (!dry_run) Store.forget!(store, use.sha256)
+	}
+	if !dry_run {
+		Store.write_record!(file, planned.record).map_err(|message| StoreFailed(message))?
+		for stale in projects.stale {
+			Store.forget_record!(stale)
+		}
+	}
+	Stdout.line!("${verb} ${planned.remove.len().to_str()} downloads, ${megabytes($freed)}, from ${store}")
+}
+
+megabytes : U64 -> Str
+megabytes = |bytes| "${(bytes // 1_000_000).to_str()} MB"
 
 ## How a verdict reads: in a line, in JSON, and what it says beside that.
 verdict_words : Store.Verdict -> { label : Str, name : Str, detail : Str }
@@ -983,7 +1039,7 @@ realise! = |spec, request, ctx| {
 		}
 	}
 	present!(steps.steps, request)?
-	fetched = fetch_programs!(steps.steps)?
+	fetched = fetch_programs!(steps.steps, ctx.layout.lock_path)?
 	for step in steps.steps {
 		(used, measured_pins) = match step.action {
 			Build(name) => {
@@ -1041,13 +1097,26 @@ present! = |steps, request| {
 	}
 }
 
+## Record in the store that this project used these downloads, for `blueprint
+## store prune`. The record is bookkeeping: when it cannot be written the run
+## goes on, and says so, since a prune then only costs a download again.
+note_uses! : Str, Str, List(StoreUses.Use) => {}
+note_uses! = |store, lock_path, uses|
+	match Store.record_uses!(store, lock_path, uses) {
+		Ok({}) => {}
+		Err(message) => {
+			_ = Stderr.line!("blueprint: could not record what this project used from the store (${message}); `blueprint store prune` may remove it")
+			{}
+		}
+	}
+
 ## A fetched program and its real path in the store.
 Fetched : { program : Steps.Program, file : Str }
 
 ## Every program the steps name (see `Programs` in `Steps.Operation`), each
 ## verified and made ready in the store once, before the first step runs.
-fetch_programs! : List(Steps.Step) => Try(List(Fetched), _)
-fetch_programs! = |steps| {
+fetch_programs! : List(Steps.Step), Str => Try(List(Fetched), _)
+fetch_programs! = |steps, lock_path| {
 	var $wanted = []
 	for step in steps {
 		for operation in step.operations {
@@ -1072,6 +1141,7 @@ fetch_programs! = |steps| {
 		file = Store.program!(store, program, Lock).map_err(|message| FetchFailed(message))?
 		$fetched = $fetched.append({ program, file })
 	}
+	note_uses!(store, lock_path, $fetched.map(|found| { name: found.program.name, sha256: found.program.sha256 }))
 	Ok($fetched)
 }
 
@@ -1171,6 +1241,7 @@ run_prepared! = |step, fetched, ctx, witness_directory| {
 				} else {
 					Store.source_file!(store, source).map_err(|message| FetchFailed(message))?
 				}
+				note_uses!(store, layout.lock_path, [{ name: source.name, sha256: source.sha256 }])
 				$originals = $originals.append({ sha256: source.sha256, file })
 				marker = "@blueprint-source-file-${source.sha256}@"
 				$files = $files.map(|entry| { ..entry, contents: entry.contents.replace_each(marker, Json.to_str(file)) })

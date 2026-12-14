@@ -517,7 +517,80 @@ cases! = |bench, idle| {
 	no_run_left!(mixed)?
 	Script.pass!("parity: with one Nix tool added, the task prints the same from the same store file, and only then starts Nix; without Nix it is refused before any download")?
 	updating!(test, idle, { archive, stub, page, system })?
-	requiring!(test, idle, system)
+	requiring!(test, idle, system)?
+	pruning!(test, idle)
+}
+
+## `blueprint store prune` removes what one project used and no longer pins,
+## keeps what another project used and the `--keep` most recent of its own,
+## and downloads nothing; a dry run changes nothing. Project `a` uses three
+## versions of roc-stable in turn, and project `b` the first of them.
+pruning! : Test, Serve => Try({}, _)
+pruning! = |test, idle| {
+	empty_store!(test)?
+	stub = Path.read_bytes!(Path.utf8("${test.bench.work}/stub-tool"))?
+	var $server = idle.with_route("prune/tool", stub)
+	var $versions = []
+	for n in ["1", "2", "3"] {
+		packed = "${test.bench.work}/prune-${n}"
+		Path.create_all!(Path.utf8("${packed}/pkg"))?
+		Path.copy!(Path.utf8("${test.bench.work}/stub-tool"), Path.utf8("${packed}/pkg/roc-stable"))?
+		Path.write_utf8!(Path.utf8("${packed}/pkg/beside.txt"), "version ${n}\n")?
+		CliHarness.tool!(["tar", "-czf", "${packed}.tar.gz", "-C", packed, "pkg"])?
+		bytes = Path.read_bytes!(Path.utf8("${packed}.tar.gz"))?
+		$server = $server.with_route("prune/${n}/roc.tar.gz", bytes)
+		$versions = $versions.append({ url: idle.url("prune/${n}/roc.tar.gz"), bytes, sha256: Integrity.digest(bytes) })
+	}
+	server = $server
+	tool = { url: idle.url("prune/tool"), bytes: stub }
+	settings = |version| CliProgramsTest.fetching({ roc: [version.url], tool: tool.url, expects: ["tar", "ln"], extra: "" })
+	use! = |cwd, version| {
+		platform_path = RocPackagesTest.relative(cwd, "${test.bench.root}/blueprint-platform/main.roc")
+		Path.write_utf8!(Path.utf8("${cwd}/Blueprint.roc"), CliProgramsTest.blueprint_roc(platform_path, settings(version)))?
+		lock!(test, server, cwd, [{ url: version.url, bytes: version.bytes }, tool])?
+		_ = invoke!(test, server, cwd, ["run", "say"], 0, [])?
+		Ok({})
+	}
+	(v1, v2, v3) = match $versions {
+		[one, two, three] => (one, two, three)
+		_ => return Script.fail!("three versions were not packed")
+	}
+	a = project!(test, "prune-a", settings(v1))?
+	b = project!(test, "prune-b", settings(v1))?
+	for version in [v1, v2, v3] {
+		use!(a, version)?
+	}
+	use!(b, v1)?
+	stored! = |version| CliHarness.present!("${test.store}/v1/artifacts/sha256/${version.sha256}") and CliHarness.present!("${test.store}/v1/trees/sha256/${version.sha256}.tar.gz")
+	records! = || CliHarness.names!("${test.store}/v1/projects/sha256")
+	CliHarness.check!(stored!(v1) and stored!(v2) and stored!(v3) and records!()?.len() == 2, "the runs did not keep three versions and a record for each project")?
+
+	refusing = Serve.emptied(server)
+	dry = invoke!(test, refusing, a, ["store", "prune", "--dry-run"], 0, [])?
+	CliHarness.check!(dry.stdout.contains("would remove roc-stable sha256:${v2.sha256}") and dry.stdout.contains("would remove 1 downloads") and stored!(v2), "a dry run did not name only the second version, or removed it:\n${dry.stdout}${dry.stderr}")?
+	kept = invoke!(test, refusing, a, ["store", "prune", "--keep", "1"], 0, [])?
+	CliHarness.check!(kept.stdout.contains("removed 0 downloads") and stored!(v2), "--keep 1 removed the most recent earlier version:\n${kept.stdout}${kept.stderr}")?
+	pruned = invoke!(test, refusing, a, ["store", "prune"], 0, [])?
+	CliHarness.check!(pruned.stdout.contains("removed roc-stable sha256:${v2.sha256}") and !stored!(v2) and stored!(v1) and stored!(v3), "a prune did not remove the second version alone, sparing the one project b uses:\n${pruned.stdout}${pruned.stderr}")?
+	for cwd in [a, b] {
+		again = invoke!(test, refusing, cwd, ["run", "say"], 0, [])?
+		CliHarness.check!(!again.stderr.contains("fetching"), "a run after a prune fetched what it pins:\n${again.stderr}")?
+	}
+	_ = invoke!(test, refusing, a, ["store", "verify"], 0, [])?
+	Script.pass!("store prune: removes what one project used and no longer pins, spares what another project used and the --keep most recent of its own, downloads nothing; a dry run changes nothing; both projects then run from the store")?
+
+	# Once project b's lock is gone, its record no longer claims anything: a
+	# dry run leaves it, a prune removes it, and --unclaimed then removes the
+	# version no project records.
+	CliHarness.tool!(["chmod", "0644", "--", "${b}/Blueprint.lock"])?
+	Path.delete!(Path.utf8("${b}/Blueprint.lock"))?
+	_ = invoke!(test, refusing, a, ["store", "prune", "--dry-run"], 0, [])?
+	CliHarness.check!(records!()?.len() == 2, "a dry run removed a project's record")?
+	plain = invoke!(test, refusing, a, ["store", "prune"], 0, [])?
+	CliHarness.check!(records!()?.len() == 1 and stored!(v1) and plain.stdout.contains("removed 0 downloads"), "a prune removed a download no project recorded, or kept a gone project's record:\n${plain.stdout}${plain.stderr}")?
+	unclaimed = invoke!(test, refusing, a, ["store", "prune", "--unclaimed"], 0, [])?
+	CliHarness.check!(!stored!(v1) and stored!(v3) and unclaimed.stdout.contains("removed a download no project recorded sha256:${v1.sha256}"), "--unclaimed did not remove the version no project records:\n${unclaimed.stdout}${unclaimed.stderr}")?
+	Script.pass!("store prune: a project whose lock is gone stops claiming its downloads, and --unclaimed removes what no project records using")
 }
 
 ## The record the store keeps of the tree the served archive unpacks to, when
