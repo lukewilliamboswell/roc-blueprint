@@ -7,7 +7,7 @@ app [main!] {
 	core: "../blueprint-core/main.roc",
 	http: "https://github.com/roc-lang/http/releases/download/1.0.0/6ZUwqYhCS8PU9Mo6MF7oV82ET2o7KYb57CLKDq4cq4sS.tar.zst",
 	nix: "../blueprint-nix/main.roc",
-	pf: platform "https://github.com/roc-lang/basic-cli/releases/download/0.28.1/7brgwR8YUqfeGrkdfF1V4GPPN7DnP7ftqub9KcrTEZtr.tar.zst",
+	pf: platform "https://github.com/roc-lang/basic-cli/releases/download/0.29.0/9WyaGWRAjfxQYBS6Q1BkXR3F1mauDvLUzQDaQmLVAWWC.tar.zst",
 	weaver: "https://github.com/lukewilliamboswell/weaver/releases/download/0.9.0/7j6KBFBEZ8pNMLQHkx9xiwyZ2PmwQPgKNDPUih6gKe77.tar.zst",
 }
 
@@ -49,7 +49,7 @@ import "compiler-version" as compiler_version : Str
 import "compiler-archive" as compiler_archive : List(U8)
 
 version : Str
-version = "0.15.0"
+version = "0.16.0-rc.1"
 
 ## The providers a request may be planned with. This is the only reference to
 ## a concrete provider: everything else uses the Provider contract
@@ -1150,8 +1150,8 @@ fetch_programs! = |steps, lock_path| {
 source_is_embedded_compiler : Str, Str -> Bool
 source_is_embedded_compiler = |sha256, system| Bootstrap.compiler(compiler_version.trim(), system).map_ok(|program| program.sha256 == sha256) ?? False
 
-expect source_is_embedded_compiler("c48660824bd37b7c5486a802362c072e2c21c2d7afd33b2ae38bd3a9d0d758cf", "x86_64-linux")
-expect !source_is_embedded_compiler("c48660824bd37b7c5486a802362c072e2c21c2d7afd33b2ae38bd3a9d0d758cf", "aarch64-darwin")
+expect source_is_embedded_compiler("acce19cfba90ef5006ee3844acf28ecf04d670752ffcd8bd0385d5c61f8be43d", "x86_64-linux")
+expect !source_is_embedded_compiler("acce19cfba90ef5006ee3844acf28ecf04d670752ffcd8bd0385d5c61f8be43d", "aarch64-darwin")
 expect !source_is_embedded_compiler("different bytes", "x86_64-linux")
 
 ## One consumer-owned executor for standalone requests and workflow steps.
@@ -1510,8 +1510,8 @@ roc_package_cache! = |root| {
 }
 
 ## An entry of a directory, in the directory's own representation.
-child : Path, Str -> Path
-child = |directory, name| directory.join(name)
+child_path : Path, Str -> Path
+child_path = |directory, name| directory.join(name)
 
 ## A directory of its own in Roc's package cache, for whatever is being
 ## published as `name`. It is renamed to end in `.tmp`: Roc sweeps directories
@@ -1522,7 +1522,7 @@ roc_package_staging! = |cache, name| {
 	failed = |err| RocPackagesFailed("cannot stage Roc package ${name} in ${cache.display()}: ${Str.inspect(err)}")
 	created = Env.create_temp_dir_in!(cache, "blueprint-${name}.").map_err(failed)?
 	staging = match created.filename() {
-		Ok(own) => child(cache, "${own.display()}.tmp")
+		Ok(own) => child_path(cache, "${own.display()}.tmp")
 		Err(err) => {
 			_ = created.delete_all!()
 			return Err(failed(err))
@@ -1587,12 +1587,12 @@ publish_roc_bundles! = |bundles, ctx| {
 			file = "${bundle.name}.tar.zst"
 			Stderr.line!("blueprint: fetching Roc package ${bundle.name} from ${bundle.url}")?
 			bytes = Download.get!(bundle.url).map_err(|reason| RocPackagesFailed("could not download Roc package ${bundle.name} from ${bundle.url}: ${reason}; nothing was published"))?
-			child(fresh, file).write_bytes!(bytes).map_err(|_| RocPackagesFailed("cannot write Roc package ${bundle.name} in ${fresh.display()}"))?
+			child_path(fresh, file).write_bytes!(bytes).map_err(|_| RocPackagesFailed("cannot write Roc package ${bundle.name} in ${fresh.display()}"))?
 			# What the compiler says while unpacking is kept off the standard
 			# output, which is the task's own.
 			_ = native_command!(OsStr.from_str(compiler)).args(["unbundle", file].map(OsStr.from_str)).cwd(fresh).run!()?.require_success()
 				.map_err(|_| RocPackagesFailed("Roc package ${bundle.name} from ${bundle.url} is not the bundle its name is the hash of: `roc unbundle` refused it; nothing was published"))?
-			publish_roc_package!(cache, bundle.name, child(fresh, bundle.name))
+			publish_roc_package!(cache, bundle.name, child_path(fresh, bundle.name))
 		}
 		result = unbundle!()
 		cleanup = fresh.delete_all!()
@@ -1604,7 +1604,7 @@ publish_roc_bundles! = |bundles, ctx| {
 
 ## Roc resolves a URL package from `<cache>/<hash>/main.roc` alone.
 roc_package_present! : Path, Str => Bool
-roc_package_present! = |cache, name| child(child(cache, name), "main.roc").is_file!() ?? False
+roc_package_present! = |cache, name| child_path(child_path(cache, name), "main.roc").is_file!() ?? False
 
 ## Publish one bundle as `<cache>/<name>` from `source`, the tree the
 ## compiler unpacked. Unpacking was the check of its bytes against the
@@ -1619,12 +1619,12 @@ publish_roc_package! = |cache, name, source| {
 	if !(source.join("main.roc").is_file!() ?? False) {
 		return Err(RocPackagesFailed("Roc package ${name} has no main.roc in ${source.display()}"))
 	}
-	final = child(cache, name)
+	final = child_path(cache, name)
 	staging = roc_package_staging!(cache, name)?
 	publish! = || {
 		# The staging directory is private (mode 0700); the package is a
 		# child with ordinary permissions, so it can be deleted like any other.
-		staged = child(staging, name)
+		staged = child_path(staging, name)
 		staged.create_dir!()?
 		copy_roc_package!(source, staged)?
 		first = staged.rename!(final)
@@ -1637,7 +1637,7 @@ publish_roc_package! = |cache, name, source| {
 		# that as incomplete and replaces it; do the same rather than leave Roc
 		# to download it. It is moved aside, not deleted in place, so the name
 		# is empty only between two renames.
-		final.rename!(child(staging, "${name}.incomplete"))
+		final.rename!(child_path(staging, "${name}.incomplete"))
 			.map_err(|_| RocPackagesFailed("cannot publish Roc package ${name}: ${final.display()} has no main.roc and cannot be replaced"))?
 		second = staged.rename!(final)
 		if second.is_ok() or roc_package_present!(cache, name) {
@@ -1662,7 +1662,7 @@ copy_roc_package! = |source, target| {
 			# Windows has no path of bytes; a name there is text or it is refused.
 			WindowsU16s(_) => {
 				own = entry.filename().map_err(|_| RocPackagesFailed("Roc package holds an entry without a name: ${entry.display()}"))?
-				child(target, own.to_str().map_err(|_| RocPackagesFailed("Roc package holds a name that is not text: ${entry.display()}"))?)
+				child_path(target, own.to_str().map_err(|_| RocPackagesFailed("Roc package holds a name that is not text: ${entry.display()}"))?)
 			}
 			_ => Path.unix_bytes(target.to_os_str().to_bytes().append('/').concat(basename(entry.to_os_str().to_bytes())))
 		}

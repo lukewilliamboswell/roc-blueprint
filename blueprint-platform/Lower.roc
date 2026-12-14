@@ -611,8 +611,8 @@ tool_release = |version|
 			_ => Unavailable
 		}
 
-tool : Config.Program
-tool = Fetch("tool", tool_release("1.2.0"))
+tool_program : Config.Program
+tool_program = Fetch("tool", tool_release("1.2.0"))
 
 roc_stable : Config.Program
 roc_stable = Fetch("roc-stable", Recipes.roc_nightly("nightly-2026-10-04-130536d"))
@@ -629,7 +629,7 @@ expect match Lower.lower([
 		"dev",
 		[
 			Extend("base"),
-			Programs([tool, roc_stable, Fetch("notes", |system| Archive("https://example.test/notes-${system.to_str()}.tar.xz", TarXz, "notes/bin/notes"))]),
+			Programs([tool_program, roc_stable, Fetch("notes", |system| Archive("https://example.test/notes-${system.to_str()}.tar.xz", TarXz, "notes/bin/notes"))]),
 			Expect(["gh"]),
 		],
 	),
@@ -653,10 +653,10 @@ expect match Lower.lower([
 }
 
 # A System declared twice is asked about once.
-expect Lower.lower([Name("fetching"), Systems(["x86_64-linux", "x86_64-linux"]), Environment("dev", [Programs([tool])])]).map_ok(|spec| spec.programs.len()) == Ok(1)
+expect Lower.lower([Name("fetching"), Systems(["x86_64-linux", "x86_64-linux"]), Environment("dev", [Programs([tool_program])])]).map_ok(|spec| spec.programs.len()) == Ok(1)
 
 # With no Systems setting the recipe answers for the default ones.
-expect Lower.lower([Name("fetching"), Environment("dev", [Programs([tool])])]).map_ok(|spec| spec.programs.map(|program| program.system)) == Ok(["x86_64-linux", "aarch64-darwin"])
+expect Lower.lower([Name("fetching"), Environment("dev", [Programs([tool_program])])]).map_ok(|spec| spec.programs.map(|program| program.system)) == Ok(["x86_64-linux", "aarch64-darwin"])
 
 # A file recipe names the System in its URL, for every declared System.
 expect Lower.lower([Name("fetching"), Systems(["x86_64-linux", "aarch64-darwin"]), Environment("dev", [Programs([Fetch("tool", Recipes.file("https://example.test/{os}/tool-{system}"))])])]).map_ok(|spec| spec.programs.map(|program| program.urls)) == Ok([["https://example.test/linux/tool-x86_64-linux"], ["https://example.test/darwin/tool-aarch64-darwin"]])
@@ -666,7 +666,7 @@ expect Lower.lower([Name("plain"), Environment("dev", [Programs([]), Expect([])]
 expect Lower.lower([Name("expecting"), Environment("dev", [Expect(["git"])])]).map_ok(|spec| spec.requires_) == Ok(["explicit-sources", "expects"])
 
 # A program no declared System has could never run.
-expect Lower.lower([Name("invalid"), Systems(["aarch64-linux", "riscv64-linux"]), Environment("dev", [Programs([tool])])]) == Err("Fetch tool: its recipe answers Unavailable for every declared system (aarch64-linux, riscv64-linux)")
+expect Lower.lower([Name("invalid"), Systems(["aarch64-linux", "riscv64-linux"]), Environment("dev", [Programs([tool_program])])]) == Err("Fetch tool: its recipe answers Unavailable for every declared system (aarch64-linux, riscv64-linux)")
 expect Lower.lower([Name("invalid"), Environment("dev", [Programs([Fetch("tool", |_| Unavailable)])])]) == Err("Fetch tool: its recipe answers Unavailable for every declared system (x86_64-linux, aarch64-linux, x86_64-darwin, aarch64-darwin)")
 
 # One name is one program, wherever it is listed: the same recipe, or another
@@ -674,19 +674,19 @@ expect Lower.lower([Name("invalid"), Environment("dev", [Programs([Fetch("tool",
 expect Lower.lower([
 	Name("shared"),
 	Systems(["x86_64-linux"]),
-	Environment("one", [Programs([tool])]),
-	Environment("two", [Programs([Fetch("tool", tool_release("1.2.0")), tool])]),
+	Environment("one", [Programs([tool_program])]),
+	Environment("two", [Programs([Fetch("tool", tool_release("1.2.0")), tool_program])]),
 	Environment("three", [Programs([Fetch("tool", |_| File("https://example.test/releases/1.2.0/tool-x86_64-linux"))])]),
 ]).map_ok(|spec| (spec.programs.len(), spec.environment_programs.map(|entry| entry.programs))) == Ok((1, [["tool"], ["tool"], ["tool"]]))
 
 # Two recipes that answer differently are two programs, and cannot share a name.
-expect Lower.lower([Name("invalid"), Environment("one", [Programs([tool])]), Environment("two", [Programs([Fetch("tool", tool_release("1.3.0"))])])]) == Err("two different programs are named tool: their recipes do not give the same downloads")
-expect Lower.lower([Name("invalid"), Environment("dev", [Programs([tool, Fetch("tool", tool_release("1.3.0"))])])]) == Err("two different programs are named tool: their recipes do not give the same downloads")
-expect Lower.lower([Name("invalid"), Systems(["x86_64-linux", "x86_64-windows"]), Environment("one", [Programs([tool])]), Environment("two", [Programs([Fetch("tool", |system| if (system == "x86_64-linux") File("https://example.test/releases/1.2.0/tool-x86_64-linux") else Unavailable)])])]) == Err("two different programs are named tool: their recipes do not give the same downloads")
+expect Lower.lower([Name("invalid"), Environment("one", [Programs([tool_program])]), Environment("two", [Programs([Fetch("tool", tool_release("1.3.0"))])])]) == Err("two different programs are named tool: their recipes do not give the same downloads")
+expect Lower.lower([Name("invalid"), Environment("dev", [Programs([tool_program, Fetch("tool", tool_release("1.3.0"))])])]) == Err("two different programs are named tool: their recipes do not give the same downloads")
+expect Lower.lower([Name("invalid"), Systems(["x86_64-linux", "x86_64-windows"]), Environment("one", [Programs([tool_program])]), Environment("two", [Programs([Fetch("tool", |system| if (system == "x86_64-linux") File("https://example.test/releases/1.2.0/tool-x86_64-linux") else Unavailable)])])]) == Err("two different programs are named tool: their recipes do not give the same downloads")
 
 # They are compared on the declared Systems alone: these differ on Windows,
 # which this project does not declare.
-expect Lower.lower([Name("shared"), Systems(["x86_64-linux"]), Environment("one", [Programs([tool])]), Environment("two", [Programs([Fetch("tool", |system| if (system == "x86_64-windows") Unavailable else File("https://example.test/releases/1.2.0/tool-x86_64-linux"))])])]).map_ok(|spec| spec.programs.len()) == Ok(1)
+expect Lower.lower([Name("shared"), Systems(["x86_64-linux"]), Environment("one", [Programs([tool_program])]), Environment("two", [Programs([Fetch("tool", |system| if (system == "x86_64-windows") Unavailable else File("https://example.test/releases/1.2.0/tool-x86_64-linux"))])])]).map_ok(|spec| spec.programs.len()) == Ok(1)
 
 expect Lower.lower([Name("invalid"), Environment("dev", [Programs([]), Programs([])])]) == Err("DuplicatePrograms: environment dev")
 expect Lower.lower([Name("invalid"), Environment("dev", [Expect(["git"]), Expect(["gh"])])]) == Err("DuplicateExpect: environment dev")
@@ -699,8 +699,8 @@ expect {
 	up = ".."
 	Lower.lower([Name("invalid"), Systems(["x86_64-linux"]), Environment("dev", [Programs([Fetch("tool", |_| Archive("https://example.test/tool.tar.gz", TarGz, "${up}/tool"))])])]) == Err("program tool on x86_64-linux: invalid path in its archive:\n    ../tool")
 }
-expect Lower.lower([Name("invalid"), Environment("dev", [Programs([tool]), Expect(["tool"])])]) == Err("environment dev has tool as both a program and an expected tool")
-expect Lower.lower([Name("invalid"), Packages("nix", From(NixPackages("github:NixOS/nixpkgs/nixos-unstable"))), Environment("base", [Command("tool", "nix#hello")]), Environment("dev", [Extend("base"), Programs([tool])])]) == Err("environment dev has tool as both a program and a Command")
+expect Lower.lower([Name("invalid"), Environment("dev", [Programs([tool_program]), Expect(["tool"])])]) == Err("environment dev has tool as both a program and an expected tool")
+expect Lower.lower([Name("invalid"), Packages("nix", From(NixPackages("github:NixOS/nixpkgs/nixos-unstable"))), Environment("base", [Command("tool", "nix#hello")]), Environment("dev", [Extend("base"), Programs([tool_program])])]) == Err("environment dev has tool as both a program and a Command")
 expect Lower.lower([Name("invalid"), Packages("nix", From(NixPackages("github:NixOS/nixpkgs/nixos-unstable"))), Environment("dev", [Command("git", "nix#git"), Expect(["git"])])]) == Err("environment dev has git as both an expected tool and a Command")
 
 # Alternates for the same bytes follow the download's own URL, in order, for a

@@ -1063,55 +1063,55 @@ fixture = |environments| Spec.{
 	raw: [],
 }
 
-base : Spec.Environment
-base = { name: "base", parents: [], tools: [{ source: "nix", name: "git" }], overlays: ["first"] }
+base_env : Spec.Environment
+base_env = { name: "base", parents: [], tools: [{ source: "nix", name: "git" }], overlays: ["first"] }
 
-child : Spec.Environment
-child = { name: "dev", parents: ["base"], tools: [{ source: "nix", name: "python3" }, { source: "nix", name: "git" }], overlays: ["first", "second"] }
+child_env : Spec.Environment
+child_env = { name: "dev", parents: ["base"], tools: [{ source: "nix", name: "python3" }, { source: "nix", name: "git" }], overlays: ["first", "second"] }
 
 # Declaration order is irrelevant; inheritance order is not. First wins.
-expect Project.validate(fixture([child, base])) == Project.validate(
+expect Project.validate(fixture([child_env, base_env])) == Project.validate(
 	fixture([
 		{ name: "dev", parents: [], tools: [{ source: "nix", name: "git" }, { source: "nix", name: "python3" }], overlays: ["first", "second"] },
-		base,
+		base_env,
 	]),
 )
 
 # An explicitly empty child inherits; an independent empty env stays empty.
-expect match Project.validate(fixture([base, { ..child, tools: [], overlays: [] }, { name: "empty", parents: [], tools: [], overlays: [] }])) {
-	Ok(spec) => spec.environments == [base, { ..base, name: "dev" }, { name: "empty", parents: [], tools: [], overlays: [] }]
+expect match Project.validate(fixture([base_env, { ..child_env, tools: [], overlays: [] }, { name: "empty", parents: [], tools: [], overlays: [] }])) {
+	Ok(spec) => spec.environments == [base_env, { ..base_env, name: "dev" }, { name: "empty", parents: [], tools: [], overlays: [] }]
 	Err(_) => False
 }
 
 # Validation can be repeated by frontend, loader, and provider without changes.
-expect match Project.validate(fixture([base, child])) {
+expect match Project.validate(fixture([base_env, child_env])) {
 	Ok(spec) => Project.validate(spec) == Ok(spec) and Spec.parse(spec.to_str()) == Ok(spec) and spec.sources == fixture([]).sources
 	Err(_) => False
 }
 
-expect Project.validate(fixture([base, base])) == Err("DuplicateEnvironment: base")
-expect Project.validate(fixture([child])) == Err("unknown environment: base")
-expect Project.validate(fixture([{ ..base, parents: ["base"] }])).is_err()
-expect Project.validate(fixture([{ ..base, parents: ["dev"] }, child])).is_err()
-expect Project.validate(fixture([base, { ..child, parents: ["base", "base"] }])).is_err()
-expect Project.validate(fixture([{ ..base, tools: [{ source: "missing", name: "git" }] }])) == Err("unknown source: missing; Blueprint.roc declares nix, guix")
-expect Project.validate(fixture([{ ..base, overlays: ["missing"] }])) == Err("unknown overlay: missing")
+expect Project.validate(fixture([base_env, base_env])) == Err("DuplicateEnvironment: base")
+expect Project.validate(fixture([child_env])) == Err("unknown environment: base")
+expect Project.validate(fixture([{ ..base_env, parents: ["base"] }])).is_err()
+expect Project.validate(fixture([{ ..base_env, parents: ["dev"] }, child_env])).is_err()
+expect Project.validate(fixture([base_env, { ..child_env, parents: ["base", "base"] }])).is_err()
+expect Project.validate(fixture([{ ..base_env, tools: [{ source: "missing", name: "git" }] }])) == Err("unknown source: missing; Blueprint.roc declares nix, guix")
+expect Project.validate(fixture([{ ..base_env, overlays: ["missing"] }])) == Err("unknown overlay: missing")
 # Any declared input may be applied as an overlay; the provider gives that meaning. An undeclared name cannot.
-expect Project.validate(fixture([{ ..base, overlays: ["data"] }])).is_ok()
-expect Project.validate(fixture([{ ..base, overlays: ["ghost"] }])) == Err("unknown overlay: ghost")
-expect Project.validate(fixture([{ ..base, tools: [{ source: "nix", name: "git#extra" }] }])).is_err()
-expect Project.validate(fixture([{ ..base, name: "bad/name" }])).is_err()
+expect Project.validate(fixture([{ ..base_env, overlays: ["data"] }])).is_ok()
+expect Project.validate(fixture([{ ..base_env, overlays: ["ghost"] }])) == Err("unknown overlay: ghost")
+expect Project.validate(fixture([{ ..base_env, tools: [{ source: "nix", name: "git#extra" }] }])).is_err()
+expect Project.validate(fixture([{ ..base_env, name: "bad/name" }])).is_err()
 
 # Provider-native syntax is checked by its adapter, not the generic core.
-expect Project.validate(fixture([{ ..base, tools: [{ source: "nix", name: "python@3" }] }])).is_ok()
+expect Project.validate(fixture([{ ..base_env, tools: [{ source: "nix", name: "python@3" }] }])).is_ok()
 
 # No source is implied. A project that declares none has none, a tool cannot
 # name one that is not declared, and the refusal lists those that are.
 expect {
-	bare = { ..fixture([{ ..base, tools: [], overlays: [] }]), sources: [], inputs: [], resolvers: [] }
+	bare = { ..fixture([{ ..base_env, tools: [], overlays: [] }]), sources: [], inputs: [], resolvers: [] }
 	Project.validate(bare).map_ok(|spec| spec.sources) == Ok([])
-		and Project.validate({ ..bare, environments: [{ ..base, overlays: [] }] }) == Err("unknown source: nix; Blueprint.roc declares no package source")
-		and Project.validate(fixture([{ ..base, tools: [{ source: "default", name: "git" }] }])) == Err("unknown source: default; Blueprint.roc declares nix, guix")
+		and Project.validate({ ..bare, environments: [{ ..base_env, overlays: [] }] }) == Err("unknown source: nix; Blueprint.roc declares no package source")
+		and Project.validate(fixture([{ ..base_env, tools: [{ source: "default", name: "git" }] }])) == Err("unknown source: default; Blueprint.roc declares nix, guix")
 	# An environment with no tool asks nothing of any provider.
 }
 
@@ -1122,7 +1122,7 @@ expect Project.validate({ ..fixture([]), sources: [{ name: "default", provider: 
 # System-specific tools inherit parent first and remain explicit intent.
 expect {
 	spec = {
-		..fixture([base, { ..child, overlays: [] }]),
+		..fixture([base_env, { ..child_env, overlays: [] }]),
 		requires_: ["system-tools"],
 		systems: ["x86_64-linux", "aarch64-darwin"],
 		system_tools: [
@@ -1141,7 +1141,7 @@ expect {
 
 expect {
 	entry = { environment: "base", system: "x86_64-linux", tools: [{ source: "nix", name: "wayland" }] }
-	spec = { ..fixture([base]), system_tools: [entry] }
+	spec = { ..fixture([base_env]), system_tools: [entry] }
 	Project.validate(spec) == Err("system tools require feature: system-tools") and
 		Project.validate({ ..spec, requires_: ["system-tools"], system_tools: [entry, entry] }) == Err("DuplicateToolsFor: environment base on x86_64-linux") and
 			Project.validate({ ..spec, requires_: ["system-tools"], system_tools: [{ ..entry, system: "aarch64-darwin" }] }) == Err("undeclared system for system tools: aarch64-darwin") and
@@ -1226,7 +1226,7 @@ expect Project.validate(build_fixture([{ ..library, output: "dist/my artifact" }
 expect {
 	git = { source: "nix", name: "git" }
 	spec = {
-		..fixture([base, { ..child, overlays: [] }]),
+		..fixture([base_env, { ..child_env, overlays: [] }]),
 		requires_: ["commands"],
 		commands: [
 			{ environment: "base", name: "vcs", tool: git },
@@ -1249,7 +1249,7 @@ expect {
 
 expect {
 	entry = { environment: "base", name: "vcs", tool: { source: "nix", name: "git" } }
-	spec = { ..fixture([base]), commands: [entry] }
+	spec = { ..fixture([base_env]), commands: [entry] }
 	Project.validate(spec) == Err("commands require feature: commands") and
 		Project.validate({ ..spec, requires_: ["commands"], commands: [entry, entry] }) == Err("DuplicateCommand: environment base: vcs") and
 			Project.validate({ ..spec, requires_: ["commands"], commands: [{ ..entry, environment: "missing" }] }) == Err("unknown environment for command: missing") and
@@ -1265,7 +1265,7 @@ expect {
 	http = { name: "roc-http", ref: "tarball+https://example.test/http.tar.zst" }
 	cli = { name: "roc-cli", ref: "tarball+https://example.test/cli.tar.zst" }
 	spec = {
-		..fixture([base, { ..child, overlays: [] }]),
+		..fixture([base_env, { ..child_env, overlays: [] }]),
 		requires_: ["sources", "roc-packages"],
 		build_sources: [http, cli],
 		roc_packages: [
@@ -1605,7 +1605,7 @@ expect {
 expect {
 	shell = { name: "default", environment: "base" }
 	task = { name: "check", environment: "base", run: ["git"] }
-	spec = fixture([base])
+	spec = fixture([base_env])
 	Project.validate({ ..spec, shells: [shell, shell] }) == Err("DuplicateShell: default") and
 		Project.validate({ ..spec, tasks: [task, task] }) == Err("DuplicateTask: check") and
 			Project.validate({ ..spec, sources: [{ name: "nix", provider: { name: "nix", version: 1, ref: "github:NixOS/nixpkgs/nixos-unstable" } }, { name: "nix", provider: { name: "nix", version: 1, ref: "github:NixOS/nixpkgs/nixos-24.05" } }] }) == Err("DuplicateSource: nix") and
@@ -1614,7 +1614,7 @@ expect {
 
 # Package sources, flake inputs and build sources share one input namespace.
 expect {
-	spec = fixture([base])
+	spec = fixture([base_env])
 	assets = { name: "assets", ref: "path:./assets" }
 	Project.validate({ ..spec, sources: [{ name: "data", provider: { name: "nix", version: 1, ref: "github:NixOS/nixpkgs/nixos-unstable" } }] }) == Err("DuplicateInput: data") and
 		Project.validate({ ..spec, requires_: ["sources"], build_sources: [{ ..assets, name: "data" }] }) == Err("DuplicateInput: data") and
@@ -1626,7 +1626,7 @@ expect {
 
 # A shell or task must use a declared environment, and a task a nonempty argv.
 expect {
-	spec = fixture([base])
+	spec = fixture([base_env])
 	task = { name: "check", environment: "base", run: ["git"] }
 	Project.validate({ ..spec, shells: [{ name: "default", environment: "missing" }] }) == Err("unknown environment: missing") and
 		Project.validate({ ..spec, tasks: [{ ..task, environment: "missing" }] }) == Err("unknown environment: missing") and
@@ -1636,23 +1636,23 @@ expect {
 }
 
 # The project name is free text, but not empty or a control character.
-expect Project.validate({ ..fixture([base]), name: "" }) == Err("invalid name for project")
-expect Project.validate({ ..fixture([base]), name: "line\nbreak" }) == Err("invalid name for project")
-expect Project.validate({ ..fixture([base]), name: Str.from_utf8([127]) ?? "" }) == Err("invalid name for project")
-expect Project.validate({ ..fixture([base]), systems: [] }) == Err("no systems")
+expect Project.validate({ ..fixture([base_env]), name: "" }) == Err("invalid name for project")
+expect Project.validate({ ..fixture([base_env]), name: "line\nbreak" }) == Err("invalid name for project")
+expect Project.validate({ ..fixture([base_env]), name: Str.from_utf8([127]) ?? "" }) == Err("invalid name for project")
+expect Project.validate({ ..fixture([base_env]), systems: [] }) == Err("no systems")
 
 # A cycle is reported with the path that closes it, whatever its length.
-expect Project.validate(fixture([{ ..base, parents: ["base"] }])) == Err("environment cycle: base -> base")
+expect Project.validate(fixture([{ ..base_env, parents: ["base"] }])) == Err("environment cycle: base -> base")
 expect {
 	environment = |name, parent| { name, parents: [parent], tools: [], overlays: [] }
 	Project.validate(fixture([environment("one", "two"), environment("two", "three"), environment("three", "one")])) == Err("environment cycle: one -> two -> three -> one")
 }
 
 # A flake input is not a package source, and explicit providers name their grammar.
-expect Project.validate(fixture([{ ..base, tools: [{ source: "data", name: "git" }] }])) == Err("unknown source: data; Blueprint.roc declares nix, guix")
-expect Project.validate(fixture([{ ..base, tools: [{ source: "nix", name: "python@3" }] }])).is_ok()
-expect Project.validate(fixture([{ ..base, overlays: [], tools: [{ source: "guix", name: "python@" }] }])).is_ok()
-expect Project.validate({ ..fixture([base]), requires_: ["commands"], commands: [{ environment: "base", name: "bin/vcs", tool: { source: "nix", name: "git" } }] }) == Err("invalid command name: bin/vcs")
+expect Project.validate(fixture([{ ..base_env, tools: [{ source: "data", name: "git" }] }])) == Err("unknown source: data; Blueprint.roc declares nix, guix")
+expect Project.validate(fixture([{ ..base_env, tools: [{ source: "nix", name: "python@3" }] }])).is_ok()
+expect Project.validate(fixture([{ ..base_env, overlays: [], tools: [{ source: "guix", name: "python@" }] }])).is_ok()
+expect Project.validate({ ..fixture([base_env]), requires_: ["commands"], commands: [{ environment: "base", name: "bin/vcs", tool: { source: "nix", name: "git" } }] }) == Err("invalid command name: bin/vcs")
 
 rust : Spec.Tool
 rust = { source: "nix", name: "rust-bin.stable.\"1.95.0\".default" }
@@ -1663,7 +1663,7 @@ rust_targets = |names| Value.Attrs([{ name: "targets", value: Value.List(names.m
 # A child inherits a configured tool and replaces its options in place.
 expect {
 	spec = {
-		..fixture([{ ..base, tools: [], overlays: [] }, { name: "dev", parents: ["base"], tools: [], overlays: [] }, { name: "ci", parents: ["base"], tools: [], overlays: [] }]),
+		..fixture([{ ..base_env, tools: [], overlays: [] }, { name: "dev", parents: ["base"], tools: [], overlays: [] }, { name: "ci", parents: ["base"], tools: [], overlays: [] }]),
 		requires_: ["configured-tools"],
 		configured_tools: [
 			{ environment: "base", tool: rust, options: rust_targets(["a"]) },
@@ -1684,7 +1684,7 @@ expect {
 
 expect {
 	entry = { environment: "base", tool: rust, options: rust_targets(["a"]) }
-	spec = { ..fixture([{ ..base, tools: [], overlays: [] }]), configured_tools: [entry] }
+	spec = { ..fixture([{ ..base_env, tools: [], overlays: [] }]), configured_tools: [entry] }
 	featured = { ..spec, requires_: ["configured-tools"] }
 	Project.validate(spec) == Err("configured tools require feature: configured-tools") and
 		Project.validate({ ..featured, configured_tools: [entry, entry] }) == Err("DuplicateToolWith: environment base: ${rust.name}") and
@@ -1699,7 +1699,7 @@ expect {
 # A tool the environment already has as it is cannot also be configured,
 # whether its own or inherited.
 expect {
-	plain = { ..base, overlays: [], tools: [rust] }
+	plain = { ..base_env, overlays: [], tools: [rust] }
 	Project.validate({ ..fixture([plain]), requires_: ["configured-tools"], configured_tools: [{ environment: "base", tool: rust, options: rust_targets([]) }] }) == Err("tool is both plain and configured in environment base: ${rust.name}") and
 		Project.validate({ ..fixture([plain, { name: "dev", parents: ["base"], tools: [], overlays: [] }]), requires_: ["configured-tools"], configured_tools: [{ environment: "dev", tool: rust, options: rust_targets([]) }] }) == Err("tool is both plain and configured in environment dev: ${rust.name}")
 }
@@ -1778,7 +1778,7 @@ linux_roc = { name: "roc-stable", system: "x86_64-linux", urls: ["https://exampl
 # Two environments without tools or overlays, the second extending the first.
 fetching : Spec
 fetching = {
-	..fixture([{ ..base, tools: [], overlays: [] }, { name: "dev", parents: ["base"], tools: [], overlays: [] }]),
+	..fixture([{ ..base_env, tools: [], overlays: [] }, { name: "dev", parents: ["base"], tools: [], overlays: [] }]),
 	requires_: ["programs", "expects", "commands"],
 	systems: ["x86_64-linux", "aarch64-darwin"],
 	programs: [linux_tool, { ..linux_tool, system: "aarch64-darwin", urls: ["https://example.test/tool-aarch64-darwin", "https://mirror.example.test/tool-aarch64-darwin"] }, linux_roc],
@@ -1866,7 +1866,7 @@ expect {
 					# A child's Command meets the tool its parent expects.
 						Project.validate({ ..fetching, commands: [{ ..command, environment: "dev" }], environment_programs: [{ environment: "base", programs: ["tool"] }], expects: [{ environment: "base", programs: ["roc-stable"] }] }) == Err("environment dev has roc-stable as both an expected tool and a Command") and
 						# Unrelated environments may take one name from different origins.
-							Project.validate({ ..fixture([{ ..base, tools: [], overlays: [] }, { name: "other", parents: [], tools: [], overlays: [] }]), requires_: ["programs", "expects", "commands"], programs: [linux_roc], commands: [{ ..command, environment: "other" }], environment_programs: [{ environment: "base", programs: ["roc-stable"] }] }).is_ok()
+							Project.validate({ ..fixture([{ ..base_env, tools: [], overlays: [] }, { name: "other", parents: [], tools: [], overlays: [] }]), requires_: ["programs", "expects", "commands"], programs: [linux_roc], commands: [{ ..command, environment: "other" }], environment_programs: [{ environment: "base", programs: ["roc-stable"] }] }).is_ok()
 }
 
 # What an environment needs is split by who supplies it, for one System: a
@@ -1879,7 +1879,7 @@ expect {
 	spec = {
 		..fetching,
 		requires_: ["programs", "expects", "commands", "system-tools", "configured-tools", "roc-packages", "sources"],
-		environments: [{ ..base, tools: [git], overlays: [] }, { name: "dev", parents: ["base"], tools: [zig, git], overlays: [] }],
+		environments: [{ ..base_env, tools: [git], overlays: [] }, { name: "dev", parents: ["base"], tools: [zig, git], overlays: [] }],
 		system_tools: [
 			{ environment: "dev", system: "x86_64-linux", tools: [{ source: "nix", name: "wayland" }] },
 			{ environment: "dev", system: "aarch64-darwin", tools: [{ source: "nix", name: "libiconv" }] },

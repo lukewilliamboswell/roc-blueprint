@@ -126,8 +126,8 @@ value = |depth| |state| {
 ## A Lock source and, when its provider is "guix" and it is pinned, its pin.
 Entry : { source : Lock.Source, pin : Try(Provider.LockedSource, [Unpinned]) }
 
-entry : Fuzz.Generator(Entry)
-entry = Fuzz.map(
+entry_gen : Fuzz.Generator(Entry)
+entry_gen = Fuzz.map(
 	{ provider: Fuzz.u8_in(0, 2), name: Fuzz.str, other: Fuzz.str, ref: Fuzz.str, rev: Fuzz.str, digest: Fuzz.str, hash: Fuzz.list(Fuzz.u8, 32), pinned: Fuzz.u8_in(0, 2), content_identity: Fuzz.str, kind: Fuzz.u8_in(0, 2), metadata: Fuzz.list({ name: Fuzz.str, value: value(3) }.Fuzz, 3) }.Fuzz,
 	|r| {
 		name = nonblank(r.name)
@@ -172,7 +172,7 @@ fetched = Fuzz.map(
 
 case_generator : Fuzz.Generator(Case)
 case_generator = Fuzz.map(
-	{ entries: Fuzz.list(entry, 5), fetched: Fuzz.list(fetched, 3), select: Fuzz.list(Fuzz.u8, 3), fault: Fuzz.u8_in(0, 6) }.Fuzz,
+	{ entries: Fuzz.list(entry_gen, 5), fetched: Fuzz.list(fetched, 3), select: Fuzz.list(Fuzz.u8, 3), fault: Fuzz.u8_in(0, 6) }.Fuzz,
 	|r| {
 		entries = unique_by(r.entries, |item| item.source.name)
 		sources = entries.map(|item| item.source)

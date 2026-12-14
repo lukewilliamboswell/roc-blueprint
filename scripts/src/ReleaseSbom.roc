@@ -52,7 +52,7 @@ ReleaseSbom := [].{
 		native : Native
 		native = Json.parse(native_json.replace_each("\"targets\"", "\"artifacts\"")).map_err(|_| Invalid("invalid linker-input authority"))?
 		actual_tag = Path.read_utf8!(Path.utf8("${root}/blueprint-cli/compiler-version"))?
-		if actual_tag.trim() != "nightly-2026-12-09-43f9ac8" {
+		if actual_tag.trim() != "nightly-2026-12-14-4c927cf" {
 			return Err(Invalid("compiler changed: review full source revision and native closure declaration"))
 		}
 		if native.source.sha != "99649586217e36d251b6ebf7ee0a5d1593b19c20" {
@@ -84,7 +84,7 @@ ReleaseSbom := [].{
 		compiler = Bootstrap.compiler(compiler_version.trim(), target).map_err(|_| Invalid("missing embedded compiler target"))?
 		base = { ..component("blueprint", "Blueprint CLI", version, "https://github.com/lukewilliamboswell/roc-blueprint/tree/${commit}", "UPL-1.0", target), kind: "application" }
 		embedded = { ..component("roc-embedded", "Roc compiler distribution", compiler_version.trim(), compiler.urls.first() ?? "NOASSERTION", "UPL-1.0", target), kind: "file", sha256: compiler.sha256, modified: "Unmodified target archive embedded in executable; checksum describes archive bytes, not extracted roc executable" }
-		builder = { ..component("roc-builder", "Roc build compiler", compiler_version.trim(), "https://github.com/roc-lang/roc/tree/43f9ac8ad41de5e4d0deef2460573f902dabf4af", "UPL-1.0", ""), kind: "application" }
+		builder = { ..component("roc-builder", "Roc build compiler", compiler_version.trim(), "https://github.com/roc-lang/roc/tree/4c927cfd293a10ffdf79821991679ac628227c6e", "UPL-1.0", ""), kind: "application" }
 		weaver = component("weaver", "weaver", "0.9.0", "https://github.com/lukewilliamboswell/weaver/releases/download/0.9.0/7j6KBFBEZ8pNMLQHkx9xiwyZ2PmwQPgKNDPUih6gKe77.tar.zst", "NOASSERTION", target)
 		host = host_closure(base.id, target, cargo)
 		components = [base, embedded, builder, weaver, json_parser(target), json_unicode(target)].concat(host.components)
@@ -108,7 +108,7 @@ ReleaseSbom := [].{
 	tool_binary_composition : Str, Str, Str, Cargo -> Sbom.Composition
 	tool_binary_composition = |version, commit, target, cargo| {
 		base = { ..component("blueprint-sbom", "Blueprint SBOM tool", version, "https://github.com/lukewilliamboswell/roc-blueprint/tree/${commit}/scripts", "UPL-1.0", target), kind: "application" }
-		builder = { ..component("roc-builder", "Roc build compiler", compiler_version.trim(), "https://github.com/roc-lang/roc/tree/43f9ac8ad41de5e4d0deef2460573f902dabf4af", "UPL-1.0", ""), kind: "application" }
+		builder = { ..component("roc-builder", "Roc build compiler", compiler_version.trim(), "https://github.com/roc-lang/roc/tree/4c927cfd293a10ffdf79821991679ac628227c6e", "UPL-1.0", ""), kind: "application" }
 		host = host_closure(base.id, target, cargo)
 		components = [base, builder, json_parser(target), json_unicode(target)].concat(host.components)
 		relationships = [
@@ -127,7 +127,7 @@ ReleaseSbom := [].{
 	## platform module imports and the target's operating-system runtime.
 	host_closure : Str, Str, Cargo -> { components : List(Sbom.Component), relationships : List(Sbom.Edge) }
 	host_closure = |base_id, target, cargo| {
-		host = component("basic-cli", "basic-cli", "0.28.1", "https://github.com/roc-lang/basic-cli/tree/4bc39663b90e5117e3fd5e4fbb740e7138df5965", "UPL-1.0", target)
+		host = component("basic-cli", "basic-cli", "0.29.0", "https://github.com/roc-lang/basic-cli/tree/6ef0214b5a186e0cc18c6e3d87f2ee3ebf2e0c76", "UPL-1.0", target)
 		http = component("http", "roc-lang/http", "1.0.0", "https://github.com/roc-lang/http/releases/download/1.0.0/6ZUwqYhCS8PU9Mo6MF7oV82ET2o7KYb57CLKDq4cq4sS.tar.zst", "UPL-1.0", target)
 		crate_components = cargo.components.map(|entry| { ..entry, target })
 		crate_edges = crate_components.map(|entry| edge("basic-cli", entry.id, "other", "Available Cargo.lock graph; conditional/build-only membership is not containment evidence"))
@@ -135,7 +135,7 @@ ReleaseSbom := [].{
 		sqlite = component("sqlite", "SQLite", "3.49.1", "https://www.sqlite.org/2025/sqlite-amalgamation-3490100.zip", "LicenseRef-SQLite-Public-Domain", target)
 		sqlite_declared = { ..sqlite, license_url: "https://www.sqlite.org/copyright.html" }
 		runtime = if target.ends_with("linux") {
-			component("os-runtime", "musl libc", "NOASSERTION", "https://github.com/roc-lang/basic-cli/tree/4bc39663b90e5117e3fd5e4fbb740e7138df5965/platform/targets/${if (target == "x86_64-linux") "x64musl" else "arm64musl"}", "MIT", target)
+			component("os-runtime", "musl libc", "NOASSERTION", "https://github.com/roc-lang/basic-cli/tree/6ef0214b5a186e0cc18c6e3d87f2ee3ebf2e0c76/platform/targets/${if (target == "x86_64-linux") "x64musl" else "arm64musl"}", "MIT", target)
 		} else if target.ends_with("windows") {
 			{ ..component("os-runtime", "Windows UCRT and system DLLs", "NOASSERTION", "NOASSERTION", "LicenseRef-Windows-System-Terms", target), identity: "urn:blueprint:runtime:windows-system-dlls", license_url: "https://www.microsoft.com/licensing/terms/", producer: "Organization: Microsoft" }
 		} else {
@@ -157,8 +157,8 @@ ReleaseSbom := [].{
 	tool_composition = |version, commit, cargo| {
 		own = component("sources", "roc-blueprint-sbom", version, "https://github.com/lukewilliamboswell/roc-blueprint/tree/${commit}/scripts", "UPL-1.0", "")
 		core = component("core", "roc-blueprint-core", version, "https://github.com/lukewilliamboswell/roc-blueprint/tree/${commit}/blueprint-core", "UPL-1.0", "")
-		compiler = { ..component("roc-builder", "Roc source-app compiler", compiler_version.trim(), "https://github.com/roc-lang/roc/tree/43f9ac8ad41de5e4d0deef2460573f902dabf4af", "UPL-1.0", ""), kind: "application" }
-		host = component("basic-cli", "basic-cli", "0.28.1", "https://github.com/roc-lang/basic-cli/releases/download/0.28.1/7brgwR8YUqfeGrkdfF1V4GPPN7DnP7ftqub9KcrTEZtr.tar.zst", "UPL-1.0", "")
+		compiler = { ..component("roc-builder", "Roc source-app compiler", compiler_version.trim(), "https://github.com/roc-lang/roc/tree/4c927cfd293a10ffdf79821991679ac628227c6e", "UPL-1.0", ""), kind: "application" }
+		host = component("basic-cli", "basic-cli", "0.29.0", "https://github.com/roc-lang/basic-cli/releases/download/0.29.0/9WyaGWRAjfxQYBS6Q1BkXR3F1mauDvLUzQDaQmLVAWWC.tar.zst", "UPL-1.0", "")
 		http = component("http", "roc-lang/http", "1.0.0", "https://github.com/roc-lang/http/releases/download/1.0.0/6ZUwqYhCS8PU9Mo6MF7oV82ET2o7KYb57CLKDq4cq4sS.tar.zst", "UPL-1.0", "")
 		sqlite = { ..component("sqlite", "SQLite", "3.49.1", "https://www.sqlite.org/2025/sqlite-amalgamation-3490100.zip", "LicenseRef-SQLite-Public-Domain", ""), license_url: "https://www.sqlite.org/copyright.html" }
 		std = component("rust-std", "Rust standard library", "1.97.1", "https://github.com/rust-lang/rust/tree/1.97.1", "MIT OR Apache-2.0", "")
@@ -222,7 +222,7 @@ ReleaseSbom := [].{
 	source_composition : Str, Str, Str, Native -> Sbom.Composition
 	source_composition = |name, version, commit, native| {
 		own = component("sources", name, version, "https://github.com/lukewilliamboswell/roc-blueprint/tree/${commit}/${if (name == "roc-blueprint") "blueprint-platform" else "blueprint-core"}", "UPL-1.0", "")
-		compiler = { ..component("roc-builder", "Roc bundle compiler", compiler_version.trim(), "https://github.com/roc-lang/roc/tree/43f9ac8ad41de5e4d0deef2460573f902dabf4af", "UPL-1.0", ""), kind: "application" }
+		compiler = { ..component("roc-builder", "Roc bundle compiler", compiler_version.trim(), "https://github.com/roc-lang/roc/tree/4c927cfd293a10ffdf79821991679ac628227c6e", "UPL-1.0", ""), kind: "application" }
 		base = [own, compiler]
 		edges = [edge("Subject", own.id, "contains", "Source files in content-addressed Roc bundle"), build_dependency("Subject", compiler.id, "roc bundle generates archive; compiler not shipped in source bundle")]
 		if name == "roc-blueprint-core" {
@@ -479,7 +479,7 @@ reviewed_imports! = |root| {
 		{ url: "../blueprint-core/main.roc", component: "blueprint" },
 		{ url: "https://github.com/roc-lang/http/releases/download/1.0.0/6ZUwqYhCS8PU9Mo6MF7oV82ET2o7KYb57CLKDq4cq4sS.tar.zst", component: "http" },
 		{ url: "../blueprint-nix/main.roc", component: "blueprint" },
-		{ url: "https://github.com/roc-lang/basic-cli/releases/download/0.28.1/7brgwR8YUqfeGrkdfF1V4GPPN7DnP7ftqub9KcrTEZtr.tar.zst", component: "basic-cli" },
+		{ url: "https://github.com/roc-lang/basic-cli/releases/download/0.29.0/9WyaGWRAjfxQYBS6Q1BkXR3F1mauDvLUzQDaQmLVAWWC.tar.zst", component: "basic-cli" },
 		{ url: "https://github.com/lukewilliamboswell/weaver/releases/download/0.9.0/7j6KBFBEZ8pNMLQHkx9xiwyZ2PmwQPgKNDPUih6gKe77.tar.zst", component: "weaver" },
 	]
 	if observed != expected.map(|entry| entry.url) {
@@ -503,7 +503,7 @@ review_cargo! = |root, cargo| {
 
 verify_cargo : Str, ReleaseSbom.Cargo -> Try({}, [Invalid(Str)])
 verify_cargo = |text, cargo| {
-	if Integrity.digest(text.to_utf8()) != "0a17d35f62b707c780446e4a2f58e8e4add7bbda889df03e3e8af8e2329622b8" {
+	if Integrity.digest(text.to_utf8()) != "01286e453eb5288688fe182ad0cd9ddb5781a4725a50ff311dbf3462cd00a236" {
 		return Err(Invalid("upstream Cargo lock changed: review composition provenance"))
 	}
 	blocks = text.split_on("[[package]]").drop_first(1)
@@ -560,7 +560,7 @@ reviewed_tool_imports! = |root| {
 	source = SbomFiles.read!("${root}/scripts/sbom.roc")?
 	header = source.split_on("\n}\n").first() ?? ""
 	observed = header.split_on("\n").keep_if(|line| !line.trim().starts_with("#") and !line.trim().starts_with("roc:") and line.contains(": ")).map(|line| line.split_on("\"").get(1) ?? "")
-	expected = [{ url: "https://github.com/roc-lang/basic-cli/releases/download/0.28.1/7brgwR8YUqfeGrkdfF1V4GPPN7DnP7ftqub9KcrTEZtr.tar.zst", component: "basic-cli" }, { url: "../blueprint-core/main.roc", component: "core" }]
+	expected = [{ url: "https://github.com/roc-lang/basic-cli/releases/download/0.29.0/9WyaGWRAjfxQYBS6Q1BkXR3F1mauDvLUzQDaQmLVAWWC.tar.zst", component: "basic-cli" }, { url: "../blueprint-core/main.roc", component: "core" }]
 	if observed != expected.map(|entry| entry.url) {
 		return Err(Invalid("standalone SBOM wrapper imports changed: review composition"))
 	}

@@ -1,9 +1,9 @@
 # Reviewed upstream evidence
 
 `basic-cli-Cargo.lock`, `basic-cli-Cargo.toml` and
-`basic-cli-rust-toolchain.toml` are the files at basic-cli tag 0.28.1,
-commit `4bc39663b90e5117e3fd5e4fbb740e7138df5965`.
-`../basic-cli-cargo.json` preserves all 109 package instances and 203
+`basic-cli-rust-toolchain.toml` are the files at basic-cli tag 0.29.0,
+commit `6ef0214b5a186e0cc18c6e3d87f2ee3ebf2e0c76`.
+`../basic-cli-cargo.json` preserves all 109 package instances and 202
 resolution edges. Unclassified feature/target/build edges use the SPDX 3.0.1
 relationship `other`; they do not assert runtime dependency or containment.
 Known `cc`, `pkg-config` and `vcpkg` edges of libsqlite3-sys are `dependsOn`
@@ -21,10 +21,10 @@ SHA-256 `947e6816f7825b2b45027c2c32e7085da9934defa535de4a6a46b10a4d5257fa`,
 matching the committed upstream Cargo.lock. Its Cargo.toml establishes the
 build-only crate edges. The pinned basic-cli Cargo.toml enables `bundled`.
 
-The product compiler nightly `nightly-2026-12-09-43f9ac8` identifies Roc commit
-`43f9ac8ad41de5e4d0deef2460573f902dabf4af`, recorded by the
-[official nightly release](https://github.com/roc-lang/nightlies/releases/tag/nightly-2026-12-09-43f9ac8)
-and [upstream commit](https://github.com/roc-lang/roc/commit/43f9ac8ad41de5e4d0deef2460573f902dabf4af).
+The product compiler nightly `nightly-2026-12-14-4c927cf` identifies Roc commit
+`4c927cfd293a10ffdf79821991679ac628227c6e`, recorded by the
+[official nightly release](https://github.com/roc-lang/nightlies/releases/tag/nightly-2026-12-14-4c927cf)
+and [upstream commit](https://github.com/roc-lang/roc/commit/4c927cfd293a10ffdf79821991679ac628227c6e).
 Bootstrap archive digests and sizes come from that release's asset metadata and
 are checked against downloaded bytes before embedding. This does not establish
 a complete compiler archive dependency or license inventory. The generation

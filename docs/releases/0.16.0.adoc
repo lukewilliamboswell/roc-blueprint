@@ -1,0 +1,40 @@
+= roc-blueprint 0.16.0
+
+Blueprint embeds Roc `nightly-2026-12-14-4c927cf` and is built on basic-cli
+0.29.0, which that nightly requires.
+
+* Follow the latest release: declare
+  `FetchLatest("roc", Recipes.roc_latest_nightly)` to use the newest Roc
+  nightly without writing its tag in `Blueprint.roc`. `blueprint update roc`
+  asks GitHub for the latest release, pins its tag in `Blueprint.lock` and
+  records the digest of every system's download; every other command uses the
+  pinned tag. When the latest release is the one already pinned, the update
+  makes one request and downloads nothing. Until a release is pinned, a task
+  that needs it names the update that pins it.
+* `blueprint update` hashes a download the store already holds, by the digest
+  its release publishes, instead of downloading it again.
+* Prune the store: `blueprint store prune` removes the downloads a project
+  used that `Blueprint.lock` and `Blueprint.roc` no longer pin, sparing what
+  another project used and the compiler Blueprint carries. `--keep N` keeps
+  the N most recently used earlier downloads of each program, `--unclaimed`
+  removes downloads no project recorded using, and `--dry-run` changes
+  nothing. Each run now records in the store which downloads its project
+  used.
+
+== Upgrade
+
+Install the Blueprint binary from this release and use its platform in
+Blueprint.roc.
+
+[source,roc,snippet=unchecked]
+----
+app [config] { pf: platform "{platform-url}" }
+----
+
+A Spec that declares a `FetchLatest` program is format 3.1 and requires the
+`releases` feature, and a lock that pins a release is format 2.1; earlier
+Blueprint releases refuse both. Projects that declare no `FetchLatest` keep
+Spec 3.0 and Lock 2.0, byte for byte.
+
+Use the release's Roc nightly to compile consumers of the importable core
+package at `{core-url}`.

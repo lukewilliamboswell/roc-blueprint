@@ -20,7 +20,7 @@ import "../../fixtures/roc-inputs.lock.json" as roc_inputs : Str
 ## creates, so the Roc package cache it publishes into, breaks and repairs is
 ## never the user's.
 RocPackagesTest := [].{
-	basic_cli = "https://github.com/roc-lang/basic-cli/releases/download/0.28.1/7brgwR8YUqfeGrkdfF1V4GPPN7DnP7ftqub9KcrTEZtr.tar.zst"
+	basic_cli = "https://github.com/roc-lang/basic-cli/releases/download/0.29.0/9WyaGWRAjfxQYBS6Q1BkXR3F1mauDvLUzQDaQmLVAWWC.tar.zst"
 
 	## basic-cli depends on this; a project must list it too.
 	http = "https://github.com/roc-lang/http/releases/download/1.0.0/6ZUwqYhCS8PU9Mo6MF7oV82ET2o7KYb57CLKDq4cq4sS.tar.zst"
@@ -494,7 +494,7 @@ scenarios! = |context| {
 	Script.pass!("7. ${real_packages}: nothing published or staged there")
 }
 
-expect RocPackagesTest.hash(RocPackagesTest.basic_cli) == "7brgwR8YUqfeGrkdfF1V4GPPN7DnP7ftqub9KcrTEZtr"
+expect RocPackagesTest.hash(RocPackagesTest.basic_cli) == "9WyaGWRAjfxQYBS6Q1BkXR3F1mauDvLUzQDaQmLVAWWC"
 expect RocPackagesTest.hash(RocPackagesTest.prefixed) == "DrVNWdAxrs7tHAAAhW8WzsaKLNVjYrwzN6NjU2p8MhWT"
 expect RocPackagesTest.relative("/tmp/work/project", "/home/me/repo/blueprint-platform/main.roc") == "../../../home/me/repo/blueprint-platform/main.roc"
 expect RocPackagesTest.relative("/repo/tests/project", "/repo/blueprint-platform/main.roc") == "../../blueprint-platform/main.roc"

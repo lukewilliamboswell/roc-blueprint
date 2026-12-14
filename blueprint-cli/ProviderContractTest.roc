@@ -66,8 +66,8 @@ provider = Provider.{
 	lock_from_native: |spec, _layout, native, _trees| Ok(Lock.{ format: Lock.current_format, intent: Lock.intent_of(spec), sources: [{ name: "channel", provider: "guix", ref: "https://example.test/channel.git", rev: "abc", digest: "guix:commit:abc" }], hints: [{ provider: "guix", value: Value.Str(native) }], fetched: [] }),
 }
 
-spec : Spec
-spec = {
+contract_spec : Spec
+contract_spec = {
 	..Spec.empty("independent"),
 	requires_: ["explicit-sources", "builds", "build-files", "source-files"],
 	systems: ["x86_64-linux"],
@@ -84,25 +84,25 @@ spec = {
 	],
 }
 
-layout : Layout
-layout = Layout.{ project_root: "/project", workspace: "/project/.blueprint", generated_root: "/project/.blueprint", lock_path: "/project/Blueprint.lock" }
+contract_layout : Layout
+contract_layout = Layout.{ project_root: "/project", workspace: "/project/.blueprint", generated_root: "/project/.blueprint", lock_path: "/project/Blueprint.lock" }
 
 locked : Try(Lock, Str)
-locked = (provider.lock_from_native)(spec, layout, "own native format", []).map_ok(|lock| { ..lock, sources: lock.sources.concat(spec.source_files.map(Lock.file_pin)) })
+locked = (provider.lock_from_native)(contract_spec, contract_layout, "own native format", []).map_ok(|lock| { ..lock, sources: lock.sources.concat(contract_spec.source_files.map(Lock.file_pin)) })
 
 expect {
 	result = || {
 		lock = locked?
-		validated = Project.validate(spec)?
-		steps = Realise.plan(validated, Build("app"), "x86_64-linux", layout, lock, [provider]).map_err(|_| "plan refused")?
+		validated = Project.validate(contract_spec)?
+		steps = Realise.plan(validated, Build("app"), "x86_64-linux", contract_layout, lock, [provider]).map_err(|_| "plan refused")?
 		step = steps.steps.first().map_err(|_| "no step")?
 		argv = (provider.build_execute_argv)(step, { build_identity: "fixture:prepared", outputs: [{ name: "artifact", path: "/fixture" }] }, { rebuild: True })?
 		Ok(
 			argv == ["guix-fixture", "build", "app", "--report", "--verify-rebuild"]
-				and step.operations == spec.source_files.map(|source| SourceFile(source))
+				and step.operations == contract_spec.source_files.map(|source| SourceFile(source))
 				and step.artifacts.map(|entry| (entry.name, entry.dependencies)) == [("base", []), ("app", ["base"])]
 				and step.files.first().map_ok(|file| file.contents.contains("recipe.roc")) == Ok(True)
-				and (provider.build_sources)(spec, "app") == Ok(["channel", "archive"]),
+				and (provider.build_sources)(contract_spec, "app") == Ok(["channel", "archive"]),
 		)
 	}
 	result() == Ok(True)
@@ -111,9 +111,9 @@ expect {
 expect {
 	result = || {
 		lock = locked?
-		steps = Realise.plan(spec, Run("check", ["literal argument"]), "x86_64-linux", layout, lock, [provider]).map_err(|_| "plan refused")?
-		needs = Realise.requirements(spec, "x86_64-linux", ["check"], [provider]).map_err(|_| "requirements refused")?
-		resolution = (provider.resolve)(spec, "x86_64-linux", layout, All)?
+		steps = Realise.plan(contract_spec, Run("check", ["literal argument"]), "x86_64-linux", contract_layout, lock, [provider]).map_err(|_| "plan refused")?
+		needs = Realise.requirements(contract_spec, "x86_64-linux", ["check"], [provider]).map_err(|_| "requirements refused")?
+		resolution = (provider.resolve)(contract_spec, "x86_64-linux", contract_layout, All)?
 		Ok(
 			steps.steps.first().map_ok(|step| step.argv) == Ok(["guix-fixture", "shell", "--", "git", "--version", "literal argument"])
 				and needs.providers == ["guix"] and resolution.argv.first() == Ok("guix-fixture") and lock.hint("guix") == Ok(Value.Str("own native format")),
@@ -178,7 +178,7 @@ expect {
 expect {
 	unused = { ..provider, name: "unused", realises: |_source| False, preflight: |_spec, _request, _system, _layout| Err("unselected provider was called") }
 	result = || {
-		steps = Realise.plan(spec, Build("app"), "x86_64-linux", layout, locked?, [unused, provider]).map_err(|_| "selected request refused")?
+		steps = Realise.plan(contract_spec, Build("app"), "x86_64-linux", contract_layout, locked?, [unused, provider]).map_err(|_| "selected request refused")?
 		Ok(steps.steps.first().map_ok(|step| step.argv) == Ok(["guix-fixture", "build", "app"]))
 	}
 	result() == Ok(True)
@@ -194,7 +194,7 @@ expect {
 expect {
 	result = || {
 		lock = locked?
-		project = Project.validate(spec)?
+		project = Project.validate(contract_spec)?
 		closure = Project.build_closure(project, "app")?
 		capture = |pins| {
 			var $nodes = []

@@ -104,9 +104,9 @@ Store := [].{
 			Err(_) => return Err(Absent)
 		}
 		text = Path.utf8(record_path(store, program.sha256, program.unpack)).read_utf8!().map_err(|_| Damaged("has no digest record"))?
-		recorded = StoreRecord.read(text).map_err(|_| Damaged("has a digest record that cannot be read"))?
+		recorded_tree = StoreRecord.read(text).map_err(|_| Damaged("has a digest record that cannot be read"))?
 		found = observed!(tree).map_err(|reason| Damaged("cannot be read: ${reason}"))?
-		if (found == recorded) Ok({}) else Err(Damaged("is not what was recorded when it was made"))
+		if (found == recorded_tree) Ok({}) else Err(Damaged("is not what was recorded when it was made"))
 	}
 
 	## What a tree holds now, as its record says it. Each file is streamed
@@ -1217,11 +1217,11 @@ expect Store.program_path("/s", roc) == "/s/v1/trees/sha256/${sha}.tar.gz/roc_ni
 expect Store.program_path("/s", { ..roc, unpack: File, path: "" }) == "/s/v1/trees/sha256/${sha}.file/program"
 expect Store.tree_path("/s", sha, Zip) != Store.tree_path("/s", sha, TarXz)
 
-names : Str
-names = "roc/\nroc/LICENSE\nroc/roc\nroc/darwin/\nroc/darwin/lib/libSystem.tbd\n"
+tar_names : Str
+tar_names = "roc/\nroc/LICENSE\nroc/roc\nroc/darwin/\nroc/darwin/lib/libSystem.tbd\n"
 
-long : Str
-long =
+long_names : Str
+long_names =
 	\\drwxr-xr-x runner/runner     0 2026-10-05 02:20 roc/
 	\\-rw-r--r-- runner/runner  1880 2026-10-05 02:20 roc/LICENSE
 	\\-rwxr-xr-x runner/runner 228482160 2026-10-05 02:20 roc/roc
@@ -1229,36 +1229,36 @@ long =
 	\\-rw-r--r-- runner/runner   120 2026-10-05 02:20 roc/darwin/lib/libSystem.tbd
 
 # An archive of files and directories that holds the program is unpacked.
-expect Store.listing_problem(names, long, "roc/roc") == Ok({})
-expect Store.listing_problem(names, long, "./roc/roc") == Ok({})
+expect Store.listing_problem(tar_names, long_names, "roc/roc") == Ok({})
+expect Store.listing_problem(tar_names, long_names, "./roc/roc") == Ok({})
 
 # The program must be one of its regular files: not absent, and not a directory.
-expect Store.listing_problem(names, long, "roc/roc.exe") == Err("it holds no file roc/roc.exe")
-expect Store.listing_problem(names, long, "roc/darwin") == Err("it holds no file roc/darwin")
+expect Store.listing_problem(tar_names, long_names, "roc/roc.exe") == Err("it holds no file roc/roc.exe")
+expect Store.listing_problem(tar_names, long_names, "roc/darwin") == Err("it holds no file roc/darwin")
 expect Store.listing_problem("", "", "roc/roc") == Err("it holds no file roc/roc")
 
 # A name that would be written outside the directory is refused, wherever it is.
-expect Store.listing_problem("${names}/etc/cron.d/x\n", "${long}\n-rw-r--r-- root/root 1 2026-10-05 02:20 /etc/cron.d/x", "roc/roc") == Err("it holds the name \"/etc/cron.d/x\", which is absolute or not plain text")
-expect Store.listing_problem("${names}roc/../../x\n", "${long}\n-rw-r--r-- root/root 1 2026-10-05 02:20 roc/../../x", "roc/roc") == Err("it holds roc/../../x, which leaves the directory it is unpacked in")
-expect Store.listing_problem("${names}roc\\\\x\n", "${long}\n-rw-r--r-- root/root 1 2026-10-05 02:20 roc\\\\x", "roc/roc").is_err()
-expect Store.listing_problem("${names}C:/x\n", "${long}\n-rw-r--r-- root/root 1 2026-10-05 02:20 C:/x", "roc/roc").is_err()
+expect Store.listing_problem("${tar_names}/etc/cron.d/x\n", "${long_names}\n-rw-r--r-- root/root 1 2026-10-05 02:20 /etc/cron.d/x", "roc/roc") == Err("it holds the name \"/etc/cron.d/x\", which is absolute or not plain text")
+expect Store.listing_problem("${tar_names}roc/../../x\n", "${long_names}\n-rw-r--r-- root/root 1 2026-10-05 02:20 roc/../../x", "roc/roc") == Err("it holds roc/../../x, which leaves the directory it is unpacked in")
+expect Store.listing_problem("${tar_names}roc\\\\x\n", "${long_names}\n-rw-r--r-- root/root 1 2026-10-05 02:20 roc\\\\x", "roc/roc").is_err()
+expect Store.listing_problem("${tar_names}C:/x\n", "${long_names}\n-rw-r--r-- root/root 1 2026-10-05 02:20 C:/x", "roc/roc").is_err()
 
 # A symbolic link may point within the tree, from where it is, and no further.
-expect Store.listing_problem("${names}roc/bin\n", "${long}\nlrwxrwxrwx runner/runner 0 2026-10-05 02:20 roc/bin -> darwin/../roc", "roc/roc") == Ok({})
-expect Store.listing_problem("${names}roc/darwin/up\n", "${long}\nlrwxrwxrwx runner/runner 0 2026-10-05 02:20 roc/darwin/up -> ../../roc", "roc/roc") == Ok({})
-expect Store.listing_problem("${names}roc/out\n", "${long}\nlrwxrwxrwx runner/runner 0 2026-10-05 02:20 roc/out -> ../../etc", "roc/roc") == Err("it holds the link roc/out to ../../etc, outside the directory it is unpacked in")
-expect Store.listing_problem("${names}roc/abs\n", "${long}\nlrwxrwxrwx runner/runner 0 2026-10-05 02:20 roc/abs -> /etc/passwd", "roc/roc") == Err("it holds the link roc/abs to /etc/passwd, outside the directory it is unpacked in")
+expect Store.listing_problem("${tar_names}roc/bin\n", "${long_names}\nlrwxrwxrwx runner/runner 0 2026-10-05 02:20 roc/bin -> darwin/../roc", "roc/roc") == Ok({})
+expect Store.listing_problem("${tar_names}roc/darwin/up\n", "${long_names}\nlrwxrwxrwx runner/runner 0 2026-10-05 02:20 roc/darwin/up -> ../../roc", "roc/roc") == Ok({})
+expect Store.listing_problem("${tar_names}roc/out\n", "${long_names}\nlrwxrwxrwx runner/runner 0 2026-10-05 02:20 roc/out -> ../../etc", "roc/roc") == Err("it holds the link roc/out to ../../etc, outside the directory it is unpacked in")
+expect Store.listing_problem("${tar_names}roc/abs\n", "${long_names}\nlrwxrwxrwx runner/runner 0 2026-10-05 02:20 roc/abs -> /etc/passwd", "roc/roc") == Err("it holds the link roc/abs to /etc/passwd, outside the directory it is unpacked in")
 
 # A hard link names another member from the top of the archive; one that names
 # anything else would be a file of the machine's inside the tree.
-expect Store.listing_problem("${names}roc/again\n", "${long}\nhrwxr-xr-x runner/runner 0 2026-10-05 02:20 roc/again link to roc/roc", "roc/roc") == Ok({})
-expect Store.listing_problem("${names}roc/passwd\n", "${long}\nhrw-r--r-- root/root 0 2026-10-05 02:20 roc/passwd link to /etc/passwd", "roc/roc") == Err("it holds the link roc/passwd to /etc/passwd, outside the directory it is unpacked in")
-expect Store.listing_problem("${names}roc/up\n", "${long}\nhrw-r--r-- root/root 0 2026-10-05 02:20 roc/up link to roc/../../x", "roc/roc").is_err()
+expect Store.listing_problem("${tar_names}roc/again\n", "${long_names}\nhrwxr-xr-x runner/runner 0 2026-10-05 02:20 roc/again link to roc/roc", "roc/roc") == Ok({})
+expect Store.listing_problem("${tar_names}roc/passwd\n", "${long_names}\nhrw-r--r-- root/root 0 2026-10-05 02:20 roc/passwd link to /etc/passwd", "roc/roc") == Err("it holds the link roc/passwd to /etc/passwd, outside the directory it is unpacked in")
+expect Store.listing_problem("${tar_names}roc/up\n", "${long_names}\nhrw-r--r-- root/root 0 2026-10-05 02:20 roc/up link to roc/../../x", "roc/roc").is_err()
 
 # A device, a pipe or a line that does not end in its name is not guessed at.
-expect Store.listing_problem("${names}roc/null\n", "${long}\ncrw-rw-rw- root/root 1,3 2026-10-05 02:20 roc/null", "roc/roc") == Err("it holds roc/null, which is not a file, a directory or a link")
-expect Store.listing_problem("${names}roc/x\n", "${long}\n-rw-r--r-- root/root 1 2026-10-05 02:20 roc/y", "roc/roc") == Err("its listing of roc/x cannot be read")
-expect Store.listing_problem("${names}roc/x\n", long, "roc/roc") == Err("its two listings disagree")
+expect Store.listing_problem("${tar_names}roc/null\n", "${long_names}\ncrw-rw-rw- root/root 1,3 2026-10-05 02:20 roc/null", "roc/roc") == Err("it holds roc/null, which is not a file, a directory or a link")
+expect Store.listing_problem("${tar_names}roc/x\n", "${long_names}\n-rw-r--r-- root/root 1 2026-10-05 02:20 roc/y", "roc/roc") == Err("its listing of roc/x cannot be read")
+expect Store.listing_problem("${tar_names}roc/x\n", long_names, "roc/roc") == Err("its two listings disagree")
 # A link to the program is not the program.
 expect Store.listing_problem("roc/\nroc/roc\n", "drwxr-xr-x a/b 0 2026-10-05 02:20 roc/\nlrwxrwxrwx a/b 0 2026-10-05 02:20 roc/roc -> other", "roc/roc") == Err("it holds no file roc/roc")
 
@@ -1280,27 +1280,27 @@ expect [".tmp-abc", "${sha}.tar.gz.digest", "${sha}", "${sha}.tar", "x${sha}.zip
 
 # Without a file to look for, an archive's files are what its listing holds,
 # and what is refused is refused the same.
-expect Store.unpackable(names, long) == Ok(["roc/LICENSE", "roc/roc", "roc/darwin/lib/libSystem.tbd"])
-expect Store.unpackable("${names}roc/out\n", "${long}\nlrwxrwxrwx runner/runner 0 2026-10-05 02:20 roc/out -> ../../etc") == Err("it holds the link roc/out to ../../etc, outside the directory it is unpacked in")
+expect Store.unpackable(tar_names, long_names) == Ok(["roc/LICENSE", "roc/roc", "roc/darwin/lib/libSystem.tbd"])
+expect Store.unpackable("${tar_names}roc/out\n", "${long_names}\nlrwxrwxrwx runner/runner 0 2026-10-05 02:20 roc/out -> ../../etc") == Err("it holds the link roc/out to ../../etc, outside the directory it is unpacked in")
 
-made : StoreRecord.Tree
-made = { format: StoreRecord.format, digest: "sha256:${sha}", links: [] }
+made_record : StoreRecord.Tree
+made_record = { format: StoreRecord.format, digest: "sha256:${sha}", links: [] }
 
 changed : StoreRecord.Tree
-changed = { ..made, digest: "sha256:${sha.replace_each("8", "0")}" }
+changed = { ..made_record, digest: "sha256:${sha.replace_each("8", "0")}" }
 
 # A tree is what its archive unpacks to, and so is its record. A tree that
 # differs differs whatever its record says; when the record agrees with the
 # tree, both were changed together, which only a fresh extraction shows.
-expect judged(Ok(made), Ok(made), Recorded(made)) == Intact
-expect judged(Ok(changed), Ok(made), Recorded(changed)) == TreeDiffers("it and its record agree, but it holds ${changed.digest}, and its archive unpacks to ${made.digest}")
-expect judged(Ok(changed), Ok(made), Recorded(made)) == TreeDiffers("it holds ${changed.digest}, and its archive unpacks to ${made.digest}")
-expect judged(Ok(made), Ok(made), Recorded(changed)) == RecordDiffers("it says ${changed.digest}, but the tree and its archive hold ${made.digest}")
-expect judged(Ok(made), Ok(made), Recorded({ ..made, links: [{ path: "a", target: "" }] })) == RecordDiffers("its links are not the tree's")
-expect judged(Ok(made), Ok(made), Unreadable) == RecordDiffers("it cannot be read")
-expect judged(Ok(changed), Ok(made), Absent) == NoRecord and judged(Ok(made), Ok(made), Absent) == NoRecord
-expect judged(Err("it is not a directory"), Ok(made), Recorded(made)) == TreeDiffers("it is not a directory")
-expect judged(Ok(made), Err("no tar"), Recorded(made)) == TreeDiffers("its archive does not unpack: no tar")
+expect judged(Ok(made_record), Ok(made_record), Recorded(made_record)) == Intact
+expect judged(Ok(changed), Ok(made_record), Recorded(changed)) == TreeDiffers("it and its record agree, but it holds ${changed.digest}, and its archive unpacks to ${made_record.digest}")
+expect judged(Ok(changed), Ok(made_record), Recorded(made_record)) == TreeDiffers("it holds ${changed.digest}, and its archive unpacks to ${made_record.digest}")
+expect judged(Ok(made_record), Ok(made_record), Recorded(changed)) == RecordDiffers("it says ${changed.digest}, but the tree and its archive hold ${made_record.digest}")
+expect judged(Ok(made_record), Ok(made_record), Recorded({ ..made_record, links: [{ path: "a", target: "" }] })) == RecordDiffers("its links are not the tree's")
+expect judged(Ok(made_record), Ok(made_record), Unreadable) == RecordDiffers("it cannot be read")
+expect judged(Ok(changed), Ok(made_record), Absent) == NoRecord and judged(Ok(made_record), Ok(made_record), Absent) == NoRecord
+expect judged(Err("it is not a directory"), Ok(made_record), Recorded(made_record)) == TreeDiffers("it is not a directory")
+expect judged(Ok(made_record), Err("no tar"), Recorded(made_record)) == TreeDiffers("its archive does not unpack: no tar")
 
 expect {
 	counts = Store.counted([{ item: "a", verdict: Intact }, { item: "b", verdict: Intact }, { item: "c", verdict: TreeDiffers("x") }, { item: "d", verdict: NoArchive }])

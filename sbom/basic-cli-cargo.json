@@ -2040,13 +2040,6 @@
       "basis": "Upstream Cargo.lock resolution edge, role/target/features unresolved; not a runtime dependency claim"
     },
     {
-      "from": "cargo-hyper-rustls-0.27.6",
-      "to": "cargo-webpki-roots-1.0.8",
-      "relation": "other",
-      "scope": "",
-      "basis": "Upstream Cargo.lock resolution edge, role/target/features unresolved; not a runtime dependency claim"
-    },
-    {
       "from": "cargo-hyper-util-0.1.12",
       "to": "cargo-bytes-1.12.1",
       "relation": "other",

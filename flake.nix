@@ -40,16 +40,16 @@
           # Official archives can precede their roc-overlay inventory entry.
           compilerArchives = {
             "x86_64-linux" = {
-              url = "https://github.com/roc-lang/nightlies/releases/download/nightly-2026-12-09-43f9ac8/roc_nightly-linux_x86_64-2026-12-09-43f9ac8.tar.gz";
-              hash = "sha256-xIZggkvTe3xUhqgCNiwHLiwhwtev0zsq44vTqdDXWM8=";
+              url = "https://github.com/roc-lang/nightlies/releases/download/nightly-2026-12-14-4c927cf/roc_nightly-linux_x86_64-2026-12-14-4c927cf.tar.gz";
+              hash = "sha256-rM4Zz7qQ71AG7jhErPKOzwTWcHUv/Ni9A4XVxh+L5D0=";
             };
             "aarch64-linux" = {
-              url = "https://github.com/roc-lang/nightlies/releases/download/nightly-2026-12-09-43f9ac8/roc_nightly-linux_arm64-2026-12-09-43f9ac8.tar.gz";
-              hash = "sha256-gr0pLJMbY6CQ6JZ9TFTi9El3LS3txaF6cBtDKvbT3+o=";
+              url = "https://github.com/roc-lang/nightlies/releases/download/nightly-2026-12-14-4c927cf/roc_nightly-linux_arm64-2026-12-14-4c927cf.tar.gz";
+              hash = "sha256-h/doWs8FGdkC+xKDcFbjkVOnk98P3MCtY+OxSpMuqRk=";
             };
             "aarch64-darwin" = {
-              url = "https://github.com/roc-lang/nightlies/releases/download/nightly-2026-12-09-43f9ac8/roc_nightly-macos_apple_silicon-2026-12-09-43f9ac8.tar.gz";
-              hash = "sha256-jBroPm3l3VQJlGK6s1sHLQ1eU1aBeJV7I4zYkLR3Fds=";
+              url = "https://github.com/roc-lang/nightlies/releases/download/nightly-2026-12-14-4c927cf/roc_nightly-macos_apple_silicon-2026-12-14-4c927cf.tar.gz";
+              hash = "sha256-k7dtf3kNu455iF3l+9HWDaF2Dob6ZeprVYx2D7U17cg=";
             };
           };
           roc = roc-overlay.packages.${system}.nightly.overrideAttrs (previous: {
@@ -61,7 +61,7 @@
             passthru = previous.passthru // {
               tag = rocTag;
               compilerVersion = rocTag;
-              compilerCommit = "43f9ac8ad41de5e4d0deef2460573f902dabf4af";
+              compilerCommit = "4c927cfd293a10ffdf79821991679ac628227c6e";
               source = {
                 inherit (compilerArchives.${system}) url;
                 sha256 = compilerArchives.${system}.hash;
@@ -141,7 +141,7 @@
               {
                 src = pkgs.fetchurl {
                   url = "https://github.com/roc-lang/nightlies/releases/download/${rocTag}/roc_nightly-source-${lib.removePrefix "nightly-" rocTag}.tar.gz";
-                  hash = "sha256-oIDAj3BMpGjQTsuWm/DbW3ynKkewHdGwmDqUk4xesQI=";
+                  hash = "sha256-DL/IaKixN+Rxhn2S0PoXYlYA/Vj8AjEfb5CIRy6nkwE=";
                 };
               }
               ''
@@ -164,8 +164,8 @@
               hash = "sha256-K2h4kWv5jaGd2eHhEI8xxD4lmQRGNPqqJG0WSoz4cOo=";
             }
             {
-              url = "https://github.com/roc-lang/basic-cli/releases/download/0.28.1/7brgwR8YUqfeGrkdfF1V4GPPN7DnP7ftqub9KcrTEZtr.tar.zst";
-              hash = "sha256-qrtLJLrKBPhmB7ZEvp9OyP83PeExua6pCeLsci6Qg1Y=";
+              url = "https://github.com/roc-lang/basic-cli/releases/download/0.29.0/9WyaGWRAjfxQYBS6Q1BkXR3F1mauDvLUzQDaQmLVAWWC.tar.zst";
+              hash = "sha256-Vv51ofpSvEVCcjHM8Jjuh3SD22sxx3EBSC9tZ3l9Vao=";
             }
             {
               url = "https://github.com/roc-lang/http/releases/download/1.0.0/6ZUwqYhCS8PU9Mo6MF7oV82ET2o7KYb57CLKDq4cq4sS.tar.zst";
@@ -198,7 +198,7 @@
 
           blueprint = pkgs.stdenv.mkDerivation {
             pname = "blueprint";
-            version = "0.15.0";
+            version = "0.16.0-rc.1";
             src = lib.fileset.toSource {
               root = ./.;
               fileset = lib.fileset.unions [

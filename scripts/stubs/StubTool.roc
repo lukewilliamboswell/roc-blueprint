@@ -94,14 +94,14 @@ StubTool := [].{
 		graph = LockJson.decode(fixture)?
 		nodes = LockJson.field(graph, "nodes")?
 		nar_hash = LockJson.field(LockJson.field(LockJson.field(nodes, "nixpkgs")?, "locked")?, "narHash")?
-		overlay = [text("type", "github"), text("owner", "example"), text("repo", "unused-overlay")]
+		overlay = [text_field("type", "github"), text_field("owner", "example"), text_field("repo", "unused-overlay")]
 		foreign = LockJson.Object([
 			{ name: "original", value: LockJson.Object(overlay) },
-			{ name: "locked", value: LockJson.Object(overlay.concat([text("rev", repeated("a")), { name: "narHash", value: nar_hash }])) },
+			{ name: "locked", value: LockJson.Object(overlay.concat([text_field("rev", repeated("a")), { name: "narHash", value: nar_hash }])) },
 		])
 		var $root_inputs = []
 		for input in inputs {
-			$root_inputs = $root_inputs.append(text(input.name, pin(input.url)?))
+			$root_inputs = $root_inputs.append(text_field(input.name, pin(input.url)?))
 		}
 		root = LockJson.set(LockJson.field(nodes, "root")?, "inputs", LockJson.Object($root_inputs))?
 		pinned = LockJson.set(LockJson.set(nodes, "foreign-overlay", foreign)?, "root", root)?
@@ -147,8 +147,8 @@ StubTool := [].{
 	}
 }
 
-text : Str, Str -> { name : Str, value : LockJson }
-text = |name, value| { name, value: LockJson.String(value) }
+text_field : Str, Str -> { name : Str, value : LockJson }
+text_field = |name, value| { name, value: LockJson.String(value) }
 
 repeated : Str -> Str
 repeated = |letter| Str.join_with(List.repeat(letter, 40), "")

@@ -136,41 +136,41 @@ from = |choices| |state| {
 node_name : Fuzz.Generator(Str)
 node_name = from(["a", "b", "c", "d", ""])
 
-text : Fuzz.Generator(Str)
-text = from(["x", "dev", "native", ""])
+text_gen : Fuzz.Generator(Str)
+text_gen = from(["x", "dev", "native", ""])
 
-path : Fuzz.Generator(Str)
-path = from(["lib.c", "src/main.c", "a/../b", "/abs", ""])
+path_gen : Fuzz.Generator(Str)
+path_gen = from(["lib.c", "src/main.c", "a/../b", "/abs", ""])
 
-node : Fuzz.Generator(BuildModel.Node)
-node = Fuzz.map(
+node_gen : Fuzz.Generator(BuildModel.Node)
+node_gen = Fuzz.map(
 	{
 		name: node_name,
 		selected_files: Fuzz.u8_in(0, 1),
-		command: Fuzz.list(text, 2),
-		environment: text,
-		executor: text,
-		output: text,
+		command: Fuzz.list(text_gen, 2),
+		environment: text_gen,
+		executor: text_gen,
+		output: text_gen,
 		dependencies: Fuzz.list(node_name, 3),
-		declarations: text,
-		files: Fuzz.list({ path, digest: text }.Fuzz, 2),
-		inputs: Fuzz.list({ name: text, provider: text, content_identity: text }.Fuzz, 2),
+		declarations: text_gen,
+		files: Fuzz.list({ path: path_gen, digest: text_gen }.Fuzz, 2),
+		inputs: Fuzz.list({ name: text_gen, provider: text_gen, content_identity: text_gen }.Fuzz, 2),
 	}.Fuzz,
 	|r| { name: r.name, selected_files: r.selected_files == 1, command: r.command, environment: r.environment, executor: r.executor, output: r.output, dependencies: r.dependencies, declarations: r.declarations, files: r.files, inputs: r.inputs },
 )
 
-snapshot : Fuzz.Generator(BuildModel.Snapshot)
-snapshot = { name: node_name, system: text, provider: text, nodes: Fuzz.list(node, 5) }.Fuzz
+snapshot_gen : Fuzz.Generator(BuildModel.Snapshot)
+snapshot_gen = { name: node_name, system: text_gen, provider: text_gen, nodes: Fuzz.list(node_gen, 5) }.Fuzz
 
 case_generator : Fuzz.Generator(Case)
 case_generator = Fuzz.map(
 	{
-		a: snapshot,
-		other: snapshot,
+		a: snapshot_gen,
+		other: snapshot_gen,
 		shape: Fuzz.u8_in(0, 2),
 		version: Fuzz.u8_in(0, 3),
-		build_identity: text,
-		outputs: Fuzz.list({ name: text, path: text }.Fuzz, 2),
+		build_identity: text_gen,
+		outputs: Fuzz.list({ name: text_gen, path: text_gen }.Fuzz, 2),
 		tidy: Fuzz.u8_in(0, 1),
 	}.Fuzz,
 	|r| {

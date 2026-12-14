@@ -14,63 +14,63 @@ Bootstrap := [].{
 	compilers : List(Compiler)
 	compilers = [
 		{
-			tag: "nightly-2026-12-09-43f9ac8",
+			tag: "nightly-2026-12-14-4c927cf",
 			system: "x86_64-linux",
 			program: {
 				name: "roc",
-				urls: ["https://github.com/roc-lang/nightlies/releases/download/nightly-2026-12-09-43f9ac8/roc_nightly-linux_x86_64-2026-12-09-43f9ac8.tar.gz"],
-				sha256: "c48660824bd37b7c5486a802362c072e2c21c2d7afd33b2ae38bd3a9d0d758cf",
-				size: 92503623,
+				urls: ["https://github.com/roc-lang/nightlies/releases/download/nightly-2026-12-14-4c927cf/roc_nightly-linux_x86_64-2026-12-14-4c927cf.tar.gz"],
+				sha256: "acce19cfba90ef5006ee3844acf28ecf04d670752ffcd8bd0385d5c61f8be43d",
+				size: 92717213,
 				unpack: TarGz,
-				path: "roc_nightly-linux_x86_64-2026-12-09-43f9ac8/roc",
+				path: "roc_nightly-linux_x86_64-2026-12-14-4c927cf/roc",
 			},
 		},
 		{
-			tag: "nightly-2026-12-09-43f9ac8",
+			tag: "nightly-2026-12-14-4c927cf",
 			system: "aarch64-linux",
 			program: {
 				name: "roc",
-				urls: ["https://github.com/roc-lang/nightlies/releases/download/nightly-2026-12-09-43f9ac8/roc_nightly-linux_arm64-2026-12-09-43f9ac8.tar.gz"],
-				sha256: "82bd292c931b63a090e8967d4c54e2f449772d2dedc5a17a701b432af6d3dfea",
-				size: 88681459,
+				urls: ["https://github.com/roc-lang/nightlies/releases/download/nightly-2026-12-14-4c927cf/roc_nightly-linux_arm64-2026-12-14-4c927cf.tar.gz"],
+				sha256: "87f7685acf0519d902fb12837056e39153a793df0fdcc0ad63e3b14a932ea919",
+				size: 88864568,
 				unpack: TarGz,
-				path: "roc_nightly-linux_arm64-2026-12-09-43f9ac8/roc",
+				path: "roc_nightly-linux_arm64-2026-12-14-4c927cf/roc",
 			},
 		},
 		{
-			tag: "nightly-2026-12-09-43f9ac8",
+			tag: "nightly-2026-12-14-4c927cf",
 			system: "aarch64-darwin",
 			program: {
 				name: "roc",
-				urls: ["https://github.com/roc-lang/nightlies/releases/download/nightly-2026-12-09-43f9ac8/roc_nightly-macos_apple_silicon-2026-12-09-43f9ac8.tar.gz"],
-				sha256: "8c1ae83e6de5dd54099462bab35b072d0d5e53568178957b238cd890b47715db",
-				size: 90260821,
+				urls: ["https://github.com/roc-lang/nightlies/releases/download/nightly-2026-12-14-4c927cf/roc_nightly-macos_apple_silicon-2026-12-14-4c927cf.tar.gz"],
+				sha256: "93b76d7f790dbb8e79885de5fbd1d60da1760e86fa65ea6b558c760fb535edc8",
+				size: 90443092,
 				unpack: TarGz,
-				path: "roc_nightly-macos_apple_silicon-2026-12-09-43f9ac8/roc",
+				path: "roc_nightly-macos_apple_silicon-2026-12-14-4c927cf/roc",
 			},
 		},
 		{
-			tag: "nightly-2026-12-09-43f9ac8",
+			tag: "nightly-2026-12-14-4c927cf",
 			system: "x86_64-darwin",
 			program: {
 				name: "roc",
-				urls: ["https://github.com/roc-lang/nightlies/releases/download/nightly-2026-12-09-43f9ac8/roc_nightly-macos_x86_64-2026-12-09-43f9ac8.tar.gz"],
-				sha256: "f6ed889777613936cbfcbaaeeb4850b3c21beb22452e75efc7392320cf0f7da3",
-				size: 95611903,
+				urls: ["https://github.com/roc-lang/nightlies/releases/download/nightly-2026-12-14-4c927cf/roc_nightly-macos_x86_64-2026-12-14-4c927cf.tar.gz"],
+				sha256: "afa26df74b9f733f7c8f9a0c041c51b079640f370313e5b77616d9688a9a9065",
+				size: 95810228,
 				unpack: TarGz,
-				path: "roc_nightly-macos_x86_64-2026-12-09-43f9ac8/roc",
+				path: "roc_nightly-macos_x86_64-2026-12-14-4c927cf/roc",
 			},
 		},
 		{
-			tag: "nightly-2026-12-09-43f9ac8",
+			tag: "nightly-2026-12-14-4c927cf",
 			system: "x86_64-windows",
 			program: {
 				name: "roc",
-				urls: ["https://github.com/roc-lang/nightlies/releases/download/nightly-2026-12-09-43f9ac8/roc_nightly-windows_x86_64-2026-12-09-43f9ac8.zip"],
-				sha256: "1b7ddb651715adf11275deb5f959e44d1636bae9df886d8c6defbb1c43f005dc",
-				size: 90513959,
+				urls: ["https://github.com/roc-lang/nightlies/releases/download/nightly-2026-12-14-4c927cf/roc_nightly-windows_x86_64-2026-12-14-4c927cf.zip"],
+				sha256: "08ed9d70719d196a4a225687e6bc488d8102acd5c22b501000f91e3bfd002d5f",
+				size: 90696755,
 				unpack: Zip,
-				path: "roc_nightly-windows_x86_64-2026-12-09-43f9ac8/roc.exe",
+				path: "roc_nightly-windows_x86_64-2026-12-14-4c927cf/roc.exe",
 			},
 		},
 	]
@@ -103,14 +103,14 @@ expect Bootstrap.compilers.all(|entry| Bootstrap.compilers.keep_if(|other| other
 expect Bootstrap.compilers.all(|entry| entry.program.sha256.to_utf8().len() == 64 and entry.program.sha256.to_utf8().all(|b| (b >= '0' and b <= '9') or (b >= 'a' and b <= 'f')) and entry.program.size > 0)
 expect Bootstrap.compilers.all(|entry| entry.program.urls.all(|url| url.starts_with("https://github.com/roc-lang/nightlies/releases/download/${entry.tag}/")))
 
-expect Bootstrap.compiler("nightly-2026-12-09-43f9ac8", "aarch64-darwin").map_ok(|program| program.path) == Ok("roc_nightly-macos_apple_silicon-2026-12-09-43f9ac8/roc")
-expect Bootstrap.compiler("nightly-2026-12-09-43f9ac8", "riscv64-linux") == Err(NotRecorded) and Bootstrap.compiler("nightly-2026-10-03-c507926", "x86_64-linux") == Err(NotRecorded)
+expect Bootstrap.compiler("nightly-2026-12-14-4c927cf", "aarch64-darwin").map_ok(|program| program.path) == Ok("roc_nightly-macos_apple_silicon-2026-12-14-4c927cf/roc")
+expect Bootstrap.compiler("nightly-2026-12-14-4c927cf", "riscv64-linux") == Err(NotRecorded) and Bootstrap.compiler("nightly-2026-10-03-c507926", "x86_64-linux") == Err(NotRecorded)
 
 # A program whose first URL is a compiler's download is that download; a
 # mirror first, another URL or no URL is not.
 expect {
-	url = "https://github.com/roc-lang/nightlies/releases/download/nightly-2026-12-09-43f9ac8/roc_nightly-linux_arm64-2026-12-09-43f9ac8.tar.gz"
-	Bootstrap.serving([url, "https://mirror.example.org/roc.tar.gz"]).map_ok(|program| program.sha256) == Ok("82bd292c931b63a090e8967d4c54e2f449772d2dedc5a17a701b432af6d3dfea")
+	url = "https://github.com/roc-lang/nightlies/releases/download/nightly-2026-12-14-4c927cf/roc_nightly-linux_arm64-2026-12-14-4c927cf.tar.gz"
+	Bootstrap.serving([url, "https://mirror.example.org/roc.tar.gz"]).map_ok(|program| program.sha256) == Ok("87f7685acf0519d902fb12837056e39153a793df0fdcc0ad63e3b14a932ea919")
 		and Bootstrap.serving(["https://mirror.example.org/roc.tar.gz", url]) == Err(NotRecorded)
 		and Bootstrap.serving(["${url}.sig"]) == Err(NotRecorded)
 		and Bootstrap.serving([]) == Err(NotRecorded)
