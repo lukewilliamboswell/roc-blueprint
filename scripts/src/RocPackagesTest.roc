@@ -32,6 +32,12 @@ RocPackagesTest := [].{
 	## Exercise the fixture compiler available in the reviewed overlay pin.
 	roc_tag = FlakeLock.compiler_pin(roc_inputs) ?? ""
 
+	## The version a compiler reports, from its attribute in the overlay:
+	## release 0.1.0 is `roc_0_1_0`, and a nightly is its own tag.
+	reported_version : Str -> Str
+	reported_version = |attribute|
+		if (attribute.starts_with("roc_")) attribute.drop_prefix("roc_").replace_each("_", ".") else attribute
+
 	greeting = "Hello from locked packages"
 
 	## The directory Roc looks for: the bundle's hash, after any `-`-separated
@@ -306,7 +312,8 @@ scenarios! = |context| {
 	# 1. Entering the environment publishes every listed bundle. This task
 	# resolves no package, so only the configuration dependencies were downloaded by Roc.
 	version = succeed!(context, cache, project, ["run", "version"])?
-	check!(version.stdout.contains(RocPackagesTest.roc_tag), "roc-stable is not ${RocPackagesTest.roc_tag}: ${version.stdout}")?
+	expected = RocPackagesTest.reported_version(RocPackagesTest.roc_tag)
+	check!(version.stdout.contains(expected), "roc-stable is not ${expected}: ${version.stdout}")?
 	# The task's output is its own: nothing of the publication is in it.
 	check!(version.stdout.split_on("\n").keep_if(|line| !line.trim().is_empty()).len() == 1 and version.stderr.contains("fetching Roc package ${cli}"), "publishing wrote to the task's standard output, or did not say what it fetched:\n${version.stdout}${version.stderr}")?
 	first = environment_entries!(package_dir, config_entries)?
@@ -517,3 +524,6 @@ cache_entry : List(Str), Str -> Bool
 cache_entry = |hashes, name| hashes.contains(name) or hashes.contains(name.drop_suffix(".deps.json")) or hashes.contains(name.drop_suffix(".deps"))
 expect cache_entry(["known"], "known") and cache_entry(["known"], "known.deps.json") and cache_entry(["known"], "known.deps")
 expect !cache_entry(["known"], "other.deps") and !cache_entry(["known"], "known.deps.tmp") and !cache_entry(["known"], "blueprint-incomplete")
+
+expect RocPackagesTest.reported_version("roc_0_1_0") == "0.1.0"
+expect RocPackagesTest.reported_version("nightly-2026-11-24-ff5e544") == "nightly-2026-11-24-ff5e544"
