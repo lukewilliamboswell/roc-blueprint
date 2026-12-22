@@ -59,7 +59,7 @@ import pf.Recipes
 config = [
 	Name("my-project"),
 	Environment("dev", [
-		Programs([Fetch("roc-stable", Recipes.roc_nightly("nightly-2026-12-14-4c927cf"))]),
+		Programs([Fetch("roc-stable", Recipes.roc_release("0.1.0"))]),
 		Expect(["git"]),
 	]),
 	Shell("default", [Use("dev")]),
@@ -85,7 +85,7 @@ A named set of tools, here called `dev`. Everything inside the brackets is
 what `dev` has.
 
 `Programs([Fetch("roc-stable", ...)])`::
-Download the Roc compiler of this nightly release and call it `roc-stable`.
+Download the Roc compiler of this release and call it `roc-stable`.
 `blueprint update` records a fingerprint of each download in
 `Blueprint.lock`, and every later use is checked against it.
 

@@ -97,7 +97,32 @@ fn hostedStdoutLine(str: abi.RocStr) callconv(.c) abi.HostStdout_lineResult {
     return stdoutLineOk();
 }
 
+/// The generated allocators add a size header to `length` unchecked, so a
+/// length with no room for it would wrap to a small block. Refuse it first.
+fn checkLength(length: usize, alignment: usize, message: []const u8) void {
+    if (lengthFits(length, alignment)) return;
+    const roc_env: *abi.RocEnv = @ptrCast(@alignCast(g_roc_host.?.env));
+    roc_env.roc_io.writeStderr(message);
+    roc_env.roc_io.onFatal();
+}
+
+fn lengthFits(length: usize, alignment: usize) bool {
+    const header: usize = @max(alignment, @alignOf(usize));
+    return length <= std.math.maxInt(usize) - header;
+}
+
+// Checked in every build of the host.
+comptime {
+    const max = std.math.maxInt(usize);
+    const word = @alignOf(usize);
+    std.debug.assert(lengthFits(0, 1));
+    std.debug.assert(lengthFits(max - 16, 16) and !lengthFits(max - 15, 16));
+    std.debug.assert(lengthFits(max - word, 1) and !lengthFits(max - word + 1, 1));
+    std.debug.assert(!lengthFits(max, 1));
+}
+
 fn hostAlloc(length: usize, alignment: usize) callconv(.c) *anyopaque {
+    checkLength(length, alignment, "roc_alloc: out of memory\n");
     return abi.DefaultAllocators.rocAlloc(g_roc_host.?, length, alignment);
 }
 
@@ -106,6 +131,7 @@ fn hostDealloc(ptr: *anyopaque, alignment: usize) callconv(.c) void {
 }
 
 fn hostRealloc(ptr: *anyopaque, new_length: usize, alignment: usize) callconv(.c) *anyopaque {
+    checkLength(new_length, alignment, "roc_realloc: out of memory\n");
     return abi.DefaultAllocators.rocRealloc(g_roc_host.?, ptr, new_length, alignment);
 }
 

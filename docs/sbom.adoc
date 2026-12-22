@@ -795,6 +795,12 @@ replaces them and records the original in the component's notes:
 * A package URL without a version, or one another imported package already
   uses, gives way to an identity in the supplier's document.
 
+A package the document lists without connecting it to its subject is related
+to that subject as `other`, which claims no containment. Relationships of a
+package with itself, repeated relationships, and coverage statements that are
+incomplete, repeated or contradict the document's own graph are left out and
+counted with the rest.
+
 An import that would publish an absolute developer path or a credential is
 refused, with the imported component named.
 
@@ -808,9 +814,7 @@ recursively embedding earlier metadata. Follow the immutable supplier document
 reference for earlier evidence; inspection does not fetch it.
 CycloneDX `bom-ref`s that are not valid identifiers are mapped to ones that are, with a short hash so distinct
 references stay distinct. CycloneDX states no build or test scope for a
-dependency, so imported CycloneDX dependencies carry none. A component a
-CycloneDX BOM lists but relates to nothing is related to its subject as
-`other`, which claims no containment.
+dependency, so imported CycloneDX dependencies carry none.
 
 `subject` contains `component`, `filename`, `version` and `sha256`. To *bind*
 the supplier's SBOM to what you actually consumed, set `component` to the

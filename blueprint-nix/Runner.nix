@@ -9,8 +9,8 @@ let
     tar -xzf ${compilerArchive} -C "$out" --strip-components=1
   '';
   basicCli = pkgs.fetchurl {
-    url = "https://github.com/roc-lang/basic-cli/releases/download/0.26.0-rc2/Gj3zVDr3qrQa6aTh7Z1zgUfe9NeBE6R76T5ho3xrc8af.tar.zst";
-    hash = "sha256-V3jm3ANU1ef7Wwcl7/jgTaPI1lYEnGO0PjzCdevvr4s=";
+    url = "https://github.com/roc-lang/basic-cli/releases/download/0.28.1/7brgwR8YUqfeGrkdfF1V4GPPN7DnP7ftqub9KcrTEZtr.tar.zst";
+    hash = "sha256-qrtLJLrKBPhmB7ZEvp9OyP83PeExua6pCeLsci6Qg1Y=";
   };
   http = pkgs.fetchurl {
     url = "https://github.com/roc-lang/http/releases/download/1.0.0/6ZUwqYhCS8PU9Mo6MF7oV82ET2o7KYb57CLKDq4cq4sS.tar.zst";
@@ -28,9 +28,9 @@ pkgs.stdenvNoCC.mkDerivation {
   buildPhase = ''
     export HOME="$TMPDIR/home" XDG_CACHE_HOME="$TMPDIR/cache"
     mkdir -p "$HOME" \
-      "$XDG_CACHE_HOME/roc/packages/Gj3zVDr3qrQa6aTh7Z1zgUfe9NeBE6R76T5ho3xrc8af" \
+      "$XDG_CACHE_HOME/roc/packages/7brgwR8YUqfeGrkdfF1V4GPPN7DnP7ftqub9KcrTEZtr" \
       "$XDG_CACHE_HOME/roc/packages/6ZUwqYhCS8PU9Mo6MF7oV82ET2o7KYb57CLKDq4cq4sS"
-    zstd -dc ${basicCli} | tar -x -C "$XDG_CACHE_HOME/roc/packages/Gj3zVDr3qrQa6aTh7Z1zgUfe9NeBE6R76T5ho3xrc8af"
+    zstd -dc ${basicCli} | tar -x -C "$XDG_CACHE_HOME/roc/packages/7brgwR8YUqfeGrkdfF1V4GPPN7DnP7ftqub9KcrTEZtr"
     zstd -dc ${http} | tar -x -C "$XDG_CACHE_HOME/roc/packages/6ZUwqYhCS8PU9Mo6MF7oV82ET2o7KYb57CLKDq4cq4sS"
     cp ${source} main.roc
     ${compiler}/roc build main.roc --output=runner

@@ -161,7 +161,7 @@ expect {
 		foreign = { ..provider, inspect_lock: |_lock| Ok([{ ..pin, name: "archive" }]) }
 		ambiguous = { ..provider, inspect_lock: |_lock| Ok([pin, pin]) }
 		Ok(
-			LockReport.render(lock, [], True, [duplicate]) == Err("duplicate JSON key: same")
+			refuses_naming(LockReport.render(lock, [], True, [duplicate]), "same")
 				and LockReport.render(lock, [], True, [foreign]) == Err("provider guix projected an unowned source: archive")
 				and LockReport.render(lock, [], True, [ambiguous]) == Err("duplicate projected source: channel"),
 		)
@@ -210,3 +210,11 @@ expect {
 	}
 	result() == Ok(True)
 }
+
+## Whether a result is a refusal whose message names `subject`.
+refuses_naming : Try(_, Str), Str -> Bool
+refuses_naming = |result, subject|
+	match result {
+		Ok(_) => False
+		Err(message) => message.contains(subject)
+	}

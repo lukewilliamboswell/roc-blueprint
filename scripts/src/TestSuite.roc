@@ -231,7 +231,7 @@ static! = |context| {
 	step!("The CLI records a download of its compiler for every system it runs on")?
 	problem!(StaticChecks.bootstrap_problem(read!(context, "blueprint-cli/compiler-version")?, read!(context, "blueprint-cli/Bootstrap.roc")?))?
 
-	step!("The scripts run on roc-stable, pin its nightly, and nothing else selects a compiler")?
+	step!("The scripts run on roc-stable, pin its release, and nothing else selects a compiler")?
 	flake = read!(context, "flake.nix")?
 	pinned = Process.succeed!(Process.command("git", ["ls-files", "--", ".roc-version"], context.root))?
 	scripts = file_names!("${context.root}/scripts")?.keep_if(|name| name.ends_with(".roc"))

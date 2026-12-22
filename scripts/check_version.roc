@@ -1,7 +1,7 @@
 #!/usr/bin/env roc-stable
 app [main!] {
 	cli: platform "https://github.com/roc-lang/basic-cli/releases/download/0.29.0/9WyaGWRAjfxQYBS6Q1BkXR3F1mauDvLUzQDaQmLVAWWC.tar.zst",
-	roc: "nightly-2026-11-25-d5a4f1e",
+	roc: "0.1.0",
 }
 
 import cli.Env
@@ -19,7 +19,7 @@ import src/Version
 ##       Before anything is built: VERSION is well formed, its notes exist in
 ##       docs/releases/, no tag or release of it exists, and it is the version
 ##       blueprint-cli/main.roc and flake.nix report. A real release also
-##       requires the product compiler pin to be the latest official nightly.
+##       requires the product compiler pin to be the latest numbered Roc release.
 ##       When `GITHUB_OUTPUT` is
 ##       set, the version, the release title and whether it is a pre-release
 ##       and the product compiler tag are added to it.

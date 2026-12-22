@@ -30,7 +30,7 @@ MixedProject := [].{
 					"Environment(\"base\", [ToolsFor(\"x86_64-linux\", [\"nix#git\"])]),",
 					"Environment(\"unix\", [Extend(\"base\")]),",
 					"Task(\"git\", [Use(\"unix\"), Run([\"git\", \"--version\"])]),",
-					"Environment(\"portable\", [Programs([Fetch(\"roc-stable\", Recipes.roc_nightly(\"${compiler_version.trim()}\"))])]),",
+					"Environment(\"portable\", [Programs([Fetch(\"roc-stable\", Recipes.roc_release(\"${compiler_version.trim()}\"))])]),",
 					"Task(\"portable\", [Use(\"portable\"), Run([\"roc-stable\", \"version\"])]),",
 					"Build(\"artifact\", [Execute(\"native\"), Use(\"unix\"), Files([\"Blueprint.roc\"]), Run([\"git\", \"--version\"]), Output(\"out\")]),",
 					"]",

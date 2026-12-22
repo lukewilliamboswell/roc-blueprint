@@ -40,19 +40,20 @@ JsonData := [
 	## Zero admits no valid JSON, and every explicit budget remains finite.
 	decode_bounded : Str, Rules, U64 -> Try(JsonData, Error)
 	decode_bounded = |text, rules, max_bytes| {
-		options : JsonValue.Options
-		options = {
-			max_bytes: max_bytes,
-			max_depth: 128,
-			max_items: rules.max_items,
-			duplicates: match rules.duplicates {
-				Reject => Reject
-				CollapseIdentical => CollapseIdentical
+		JsonValue.parse_str(
+			text,
+			{
+				max_bytes: max_bytes,
+				max_depth: 128,
+				max_items: rules.max_items,
+				duplicates: match rules.duplicates {
+					Reject => Reject
+					CollapseIdentical => CollapseIdentical
+				},
 			},
-		}
-		JsonValue.parse_with(text, options)
+		)
 			.map_ok(from_parser)
-			.map_err(|InvalidJsonValue(error)| read_error(error.message, rules, max_bytes))
+			.map_err(|InvalidJsonValue(error)| problem_error(error.problem))
 	}
 
 	encode : JsonData -> Try(Str, Error)
@@ -66,14 +67,8 @@ JsonData := [
 	encode_bounded : JsonData, Rules, U64 -> Try(Str, Error)
 	encode_bounded = |value, rules, max_bytes| {
 		converted = to_parser(value, 0, rules)?
-		JsonValue.to_str_with(converted, { max_bytes: max_bytes }).map_err(
-			|error| match error {
-				TooLarge(_) => byte_limit(max_bytes)
-				TooDeep => LimitExceeded("JSON exceeds 128 levels")
-				DuplicateKey(key) => InvalidJson("duplicate JSON key: ${key}")
-				InvalidNumber(text) => InvalidJson("invalid JSON number: ${text}")
-			},
-		)
+		written = converted.encode({ max_bytes: max_bytes }).map_err(|InvalidJsonValue(error)| problem_error(error.problem))?
+		Str.from_utf8(written).map_err(|_| InvalidJson("JSON output is not UTF-8"))
 	}
 
 	## A JSON number lexeme with no fractional part, as JSON Schema counts an
@@ -108,7 +103,11 @@ JsonData := [
 		}
 
 	quote : Str -> Str
-	quote = |text| JsonValue.to_str(JsonValue.String(text)) ?? crash "JSON string exceeds addressable output size"
+	quote = |text|
+		match JsonValue.String(text).encode({}) {
+			Ok(written) => Str.from_utf8(written) ?? crash "a quoted string is not UTF-8"
+			Err(_) => crash "JSON string exceeds addressable output size"
+		}
 
 	field : JsonData, Str -> Try(JsonData, Error)
 	field = |value, name| {
@@ -214,24 +213,70 @@ to_parser = |value, depth, rules| {
 byte_limit : U64 -> JsonData.Error
 byte_limit = |max_bytes| LimitExceeded(if (max_bytes == 8388608) "JSON exceeds 8 MiB" else "JSON exceeds ${max_bytes.to_str()} bytes")
 
-read_error : Str, JsonData.Rules, U64 -> JsonData.Error
-read_error = |message, rules, max_bytes| {
-	if message == "document exceeds the limit of ${max_bytes.to_str()} bytes" {
-		byte_limit(max_bytes)
+## What starts the message for a problem with no wording of its own.
+unexplained = "invalid JSON: "
+
+## What the parser or writer refused, in words.
+problem_error : JsonValue.Problem -> JsonData.Error
+problem_error = |problem|
+	match problem {
+		LimitExceeded({ resource: DocumentBytes, max, .. }) => byte_limit(max)
+		LimitExceeded({ resource: Nesting, max, .. }) => LimitExceeded("JSON exceeds ${max.to_str()} levels")
+		LimitExceeded({ resource: ArrayItems, max, .. }) => LimitExceeded("JSON array exceeds ${max.to_str()} items")
+		LimitExceeded({ resource: ObjectMembers, max, .. }) => LimitExceeded("JSON object exceeds ${max.to_str()} fields")
+		DuplicateKey(key) => InvalidJson("duplicate key ${JsonData.quote(key)}")
+		ConflictingDuplicateKey(key) => InvalidJson("duplicate key ${JsonData.quote(key)} with a different value")
+		InvalidNumber(excerpt) => InvalidJson("invalid JSON number: ${Str.from_utf8_lossy(excerpt.bytes)}")
+		TrailingComma => InvalidJson("trailing comma is not allowed")
+		ExpectedArrayDelimiter => InvalidJson("expected ',' or ']' after an array item")
+		ExpectedObjectDelimiter => InvalidJson("expected ',' or '}' after an object member")
+		InvalidLiteral => InvalidJson("invalid literal: expected true, false or null")
+		ExpectedValue => InvalidJson("expected a JSON value")
+		UnexpectedContent => InvalidJson("unexpected content after the JSON value")
+		BomNotAllowed => InvalidJson("byte order mark is not allowed")
+		ExpectedStringKey => InvalidJson("expected a string key")
+		ExpectedKeyColon => InvalidJson("expected ':' after an object key")
+		CommentsNotAllowed => InvalidJson("comments are not allowed")
+		InvalidUtf8 => InvalidJson("invalid UTF-8")
+		UnterminatedString => InvalidJson("unterminated string")
+		InvalidUnicodeEscape => InvalidJson("invalid \\u escape: expected four hexadecimal digits")
+		UnpairedSurrogate => InvalidJson("unpaired surrogate in \\u escape")
+		InvalidEscape => InvalidJson("invalid escape sequence")
+		ControlCharacter(_) => InvalidJson("control characters in a string must be escaped")
+		LeadingZero => InvalidJson("leading zeros are not allowed in numbers")
+		ExpectedMinusDigit => InvalidJson("expected a digit after '-'")
+		ExpectedFractionDigit => InvalidJson("expected a digit after the decimal point")
+		ExpectedExponentDigit => InvalidJson("expected a digit in the exponent")
+		_ => InvalidJson("${unexplained}${Str.inspect(problem)}")
 	}
-	else if message == "nesting exceeds the limit of 128 levels" {
-		LimitExceeded("JSON exceeds 128 levels")
-	}
-	else if message == "array has more than ${rules.max_items.to_str()} items" {
-		LimitExceeded("JSON array exceeds ${rules.max_items.to_str()} items")
-	}
-	else if message == "object has more than ${rules.max_items.to_str()} members" {
-		LimitExceeded("JSON object exceeds ${rules.max_items.to_str()} fields")
-	}
-	else {
-		InvalidJson(message)
-	}
-}
+
+# Syntax errors people make are explained, not shown as a parser tag.
+expect [
+	"[1,]",
+	"[1 2]",
+	"{\"a\":1 2}",
+	"{a:1}",
+	"{\"a\" 1}",
+	"{}{}",
+	"tru",
+	"",
+	"\"a",
+	"\"\\q\"",
+	"\"\\ud800\"",
+	"\"\\uz\"",
+	"\"\n\"",
+	"01",
+	"-",
+	"1.",
+	"1e",
+	"{\"a\":1,\"a\":1}",
+	"/**/1",
+].all(
+	|text| match JsonData.decode(text) {
+		Err(InvalidJson(words)) => !words.is_empty() and !words.starts_with(unexplained)
+		_ => False
+	},
+)
 
 # Unicode surrogate pairs and escaped controls survive exact JSON round trips.
 expect {

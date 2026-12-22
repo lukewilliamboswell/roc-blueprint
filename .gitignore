@@ -17,7 +17,7 @@ blueprint-cli/main
 .bundle-stage/
 blueprint-core/fuzz/*/spec-*
 !blueprint-core/fuzz/*/main.roc
-.roc-fuzz/
+.roc-star/
 fuzz-artifacts/
 crash-*
 /result

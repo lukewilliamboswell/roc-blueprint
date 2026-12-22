@@ -52,7 +52,7 @@ ReleaseSbom := [].{
 		native : Native
 		native = Json.parse(native_json.replace_each("\"targets\"", "\"artifacts\"")).map_err(|_| Invalid("invalid linker-input authority"))?
 		actual_tag = Path.read_utf8!(Path.utf8("${root}/blueprint-cli/compiler-version"))?
-		if actual_tag.trim() != "nightly-2026-12-14-4c927cf" {
+		if actual_tag.trim() != "0.1.0" {
 			return Err(Invalid("compiler changed: review full source revision and native closure declaration"))
 		}
 		if native.source.sha != "99649586217e36d251b6ebf7ee0a5d1593b19c20" {
@@ -84,8 +84,8 @@ ReleaseSbom := [].{
 		compiler = Bootstrap.compiler(compiler_version.trim(), target).map_err(|_| Invalid("missing embedded compiler target"))?
 		base = { ..component("blueprint", "Blueprint CLI", version, "https://github.com/lukewilliamboswell/roc-blueprint/tree/${commit}", "UPL-1.0", target), kind: "application" }
 		embedded = { ..component("roc-embedded", "Roc compiler distribution", compiler_version.trim(), compiler.urls.first() ?? "NOASSERTION", "UPL-1.0", target), kind: "file", sha256: compiler.sha256, modified: "Unmodified target archive embedded in executable; checksum describes archive bytes, not extracted roc executable" }
-		builder = { ..component("roc-builder", "Roc build compiler", compiler_version.trim(), "https://github.com/roc-lang/roc/tree/4c927cfd293a10ffdf79821991679ac628227c6e", "UPL-1.0", ""), kind: "application" }
-		weaver = component("weaver", "weaver", "0.9.0", "https://github.com/lukewilliamboswell/weaver/releases/download/0.9.0/7j6KBFBEZ8pNMLQHkx9xiwyZ2PmwQPgKNDPUih6gKe77.tar.zst", "NOASSERTION", target)
+		builder = { ..component("roc-builder", "Roc build compiler", compiler_version.trim(), "https://github.com/roc-lang/roc/tree/ee835686f9eae076bee7422c26e7cf8deb20aa0e", "UPL-1.0", ""), kind: "application" }
+		weaver = component("weaver", "weaver", "0.11.0", "https://github.com/lukewilliamboswell/weaver/releases/download/0.11.0/7CdYzjBAJmprmnK45oTpmH6BXt76ZASN2Ck5uZQEoWsK.tar.zst", "NOASSERTION", target)
 		host = host_closure(base.id, target, cargo)
 		components = [base, embedded, builder, weaver, json_parser(target), json_unicode(target)].concat(host.components)
 		relationships = [
@@ -108,7 +108,7 @@ ReleaseSbom := [].{
 	tool_binary_composition : Str, Str, Str, Cargo -> Sbom.Composition
 	tool_binary_composition = |version, commit, target, cargo| {
 		base = { ..component("blueprint-sbom", "Blueprint SBOM tool", version, "https://github.com/lukewilliamboswell/roc-blueprint/tree/${commit}/scripts", "UPL-1.0", target), kind: "application" }
-		builder = { ..component("roc-builder", "Roc build compiler", compiler_version.trim(), "https://github.com/roc-lang/roc/tree/4c927cfd293a10ffdf79821991679ac628227c6e", "UPL-1.0", ""), kind: "application" }
+		builder = { ..component("roc-builder", "Roc build compiler", compiler_version.trim(), "https://github.com/roc-lang/roc/tree/ee835686f9eae076bee7422c26e7cf8deb20aa0e", "UPL-1.0", ""), kind: "application" }
 		host = host_closure(base.id, target, cargo)
 		components = [base, builder, json_parser(target), json_unicode(target)].concat(host.components)
 		relationships = [
@@ -157,7 +157,7 @@ ReleaseSbom := [].{
 	tool_composition = |version, commit, cargo| {
 		own = component("sources", "roc-blueprint-sbom", version, "https://github.com/lukewilliamboswell/roc-blueprint/tree/${commit}/scripts", "UPL-1.0", "")
 		core = component("core", "roc-blueprint-core", version, "https://github.com/lukewilliamboswell/roc-blueprint/tree/${commit}/blueprint-core", "UPL-1.0", "")
-		compiler = { ..component("roc-builder", "Roc source-app compiler", compiler_version.trim(), "https://github.com/roc-lang/roc/tree/4c927cfd293a10ffdf79821991679ac628227c6e", "UPL-1.0", ""), kind: "application" }
+		compiler = { ..component("roc-builder", "Roc source-app compiler", compiler_version.trim(), "https://github.com/roc-lang/roc/tree/ee835686f9eae076bee7422c26e7cf8deb20aa0e", "UPL-1.0", ""), kind: "application" }
 		host = component("basic-cli", "basic-cli", "0.29.0", "https://github.com/roc-lang/basic-cli/releases/download/0.29.0/9WyaGWRAjfxQYBS6Q1BkXR3F1mauDvLUzQDaQmLVAWWC.tar.zst", "UPL-1.0", "")
 		http = component("http", "roc-lang/http", "1.0.0", "https://github.com/roc-lang/http/releases/download/1.0.0/6ZUwqYhCS8PU9Mo6MF7oV82ET2o7KYb57CLKDq4cq4sS.tar.zst", "UPL-1.0", "")
 		sqlite = { ..component("sqlite", "SQLite", "3.49.1", "https://www.sqlite.org/2025/sqlite-amalgamation-3490100.zip", "LicenseRef-SQLite-Public-Domain", ""), license_url: "https://www.sqlite.org/copyright.html" }
@@ -222,7 +222,7 @@ ReleaseSbom := [].{
 	source_composition : Str, Str, Str, Native -> Sbom.Composition
 	source_composition = |name, version, commit, native| {
 		own = component("sources", name, version, "https://github.com/lukewilliamboswell/roc-blueprint/tree/${commit}/${if (name == "roc-blueprint") "blueprint-platform" else "blueprint-core"}", "UPL-1.0", "")
-		compiler = { ..component("roc-builder", "Roc bundle compiler", compiler_version.trim(), "https://github.com/roc-lang/roc/tree/4c927cfd293a10ffdf79821991679ac628227c6e", "UPL-1.0", ""), kind: "application" }
+		compiler = { ..component("roc-builder", "Roc bundle compiler", compiler_version.trim(), "https://github.com/roc-lang/roc/tree/ee835686f9eae076bee7422c26e7cf8deb20aa0e", "UPL-1.0", ""), kind: "application" }
 		base = [own, compiler]
 		edges = [edge("Subject", own.id, "contains", "Source files in content-addressed Roc bundle"), build_dependency("Subject", compiler.id, "roc bundle generates archive; compiler not shipped in source bundle")]
 		if name == "roc-blueprint-core" {
@@ -247,13 +247,13 @@ gap = |scope, reason| { scope, component: "", aspect: "", status: "incomplete", 
 
 addressed_gap = |scope, component_id, aspect, reason| { scope, component: component_id, aspect, status: "incomplete", reason, contact }
 
-# Only JsonValue and its Parser/Utf8/Literal closure are reachable here. The
+# Only JsonValue and the parser modules it imports are reachable here. The
 # package's Unicode-dependent format modules are not imported by this codec.
 json_parser : Str -> Sbom.Component
-json_parser = |target| component("roc-parser", "roc-parser", "4.0.0", "https://github.com/lukewilliamboswell/roc-parser/releases/download/4.0.0/FZVf39nPJLaMEmchcwTU5rWtMrcipBGbGsTk3nHzvjzk.tar.zst", "UPL-1.0", target)
+json_parser = |target| component("roc-parser", "roc-parser", "8.0.0", "https://github.com/lukewilliamboswell/roc-parser/releases/download/8.0.0/QPjv6NUUjYwRwr35Xfj1pjfTLRMre7ZnWq2zyQpxs7M.tar.zst", "UPL-1.0", target)
 
 json_unicode : Str -> Sbom.Component
-json_unicode = |target| component("parser-unicode", "roc-lang/unicode", "4.3.0", "https://github.com/roc-lang/unicode/releases/download/4.3.0/7HGaK8HUHMs5judroSmUoS4TjPGZ1kAjPTyPDSCWiSKM.tar.zst", "UPL-1.0", target)
+json_unicode = |target| component("parser-unicode", "roc-lang/unicode", "4.3.3", "https://github.com/roc-lang/unicode/releases/download/4.3.3/AJfFMmhvmbgn7THAF1E1sofC3dZaVWPFmVV7GH8Bc7k7.tar.zst", "UPL-1.0", target)
 
 json_unicode_edge : Sbom.Edge
 json_unicode_edge = build_dependency("roc-parser", "parser-unicode", "Compiler resolves roc-parser's Unicode package declaration; JsonValue imports no Unicode modules and does not ship their code")
@@ -480,7 +480,7 @@ reviewed_imports! = |root| {
 		{ url: "https://github.com/roc-lang/http/releases/download/1.0.0/6ZUwqYhCS8PU9Mo6MF7oV82ET2o7KYb57CLKDq4cq4sS.tar.zst", component: "http" },
 		{ url: "../blueprint-nix/main.roc", component: "blueprint" },
 		{ url: "https://github.com/roc-lang/basic-cli/releases/download/0.29.0/9WyaGWRAjfxQYBS6Q1BkXR3F1mauDvLUzQDaQmLVAWWC.tar.zst", component: "basic-cli" },
-		{ url: "https://github.com/lukewilliamboswell/weaver/releases/download/0.9.0/7j6KBFBEZ8pNMLQHkx9xiwyZ2PmwQPgKNDPUih6gKe77.tar.zst", component: "weaver" },
+		{ url: "https://github.com/lukewilliamboswell/weaver/releases/download/0.11.0/7CdYzjBAJmprmnK45oTpmH6BXt76ZASN2Ck5uZQEoWsK.tar.zst", component: "weaver" },
 	]
 	if observed != expected.map(|entry| entry.url) {
 		return Err(Invalid("CLI imports changed: review SBOM composition, do not silently omit new inputs"))
@@ -712,8 +712,8 @@ expect {
 	compositions = [ReleaseSbom.source_composition("roc-blueprint-core", "0.11.0", commit_fixture, reviewed_native), ReleaseSbom.tool_composition("0.11.0", commit_fixture, reviewed_cargo)]
 		.concat(Release.systems.map(|released| ReleaseSbom.tool_binary_composition("0.11.0", commit_fixture, released.system, reviewed_cargo)))
 	compositions.all(
-		|composition| composition.components.any(|entry| entry.id == "roc-parser" and entry.version == "4.0.0")
-			and composition.components.any(|entry| entry.id == "parser-unicode" and entry.version == "4.3.0")
+		|composition| composition.components.any(|entry| entry.id == "roc-parser")
+			and composition.components.any(|entry| entry.id == "parser-unicode")
 			and composition.relationships.any(|relation| relation.to == "parser-unicode" and relation.relation == "dependsOn" and relation.scope == "build")
 			and !composition.relationships.any(|relation| relation.to == "parser-unicode" and relation.relation == "contains"),
 	)

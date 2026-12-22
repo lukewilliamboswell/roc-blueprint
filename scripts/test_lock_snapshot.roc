@@ -2,7 +2,7 @@
 app [main!] {
 	cli: platform "https://github.com/roc-lang/basic-cli/releases/download/0.29.0/9WyaGWRAjfxQYBS6Q1BkXR3F1mauDvLUzQDaQmLVAWWC.tar.zst",
 	core: "../blueprint-core/main.roc",
-	roc: "nightly-2026-11-25-d5a4f1e",
+	roc: "0.1.0",
 }
 import cli.OsStr
 import cli.Stderr

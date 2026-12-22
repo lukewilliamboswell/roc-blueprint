@@ -374,22 +374,8 @@ Sbom := [].{
 		if unique(composition.relationships.map(edge_key)).len() != composition.relationships.len() {
 			return Err("duplicate relationship")
 		}
-		var $reached = [subject_id]
-		var $changed = !ids.is_empty()
-		while $changed {
-			$changed = False
-			for edge in composition.relationships {
-				if $reached.contains(edge.from) and !$reached.contains(edge.to) {
-					$reached = $reached.append(edge.to)
-					$changed = True
-				}
-				if $reached.contains(edge.to) and !$reached.contains(edge.from) {
-					$reached = $reached.append(edge.from)
-					$changed = True
-				}
-			}
-		}
-		if ids.any(|id| !$reached.contains(id)) {
+		reached = connected([subject_id], composition.relationships)
+		if ids.any(|id| !reached.contains(id)) {
 			return Err("component graph disconnected from subject")
 		}
 		if unique(composition.coverage.map(|scope| scope.scope)).len() != composition.coverage.len() {
@@ -595,6 +581,27 @@ subject_id = "Subject"
 
 edge_key : Sbom.Edge -> Str
 edge_key = |edge| "${edge.from}:${edge.relation}:${edge.scope}:${edge.to}"
+
+## What the edges connect to `start`, in either direction, with `start`.
+connected : List(Str), List(Sbom.Edge) -> List(Str)
+connected = |start, edges| {
+	var $reached = start
+	var $changed = True
+	while $changed {
+		$changed = False
+		for edge in edges {
+			if $reached.contains(edge.from) and !$reached.contains(edge.to) {
+				$reached = $reached.append(edge.to)
+				$changed = True
+			}
+			if $reached.contains(edge.to) and !$reached.contains(edge.from) {
+				$reached = $reached.append(edge.from)
+				$changed = True
+			}
+		}
+	}
+	$reached
+}
 
 unique : List(Str) -> List(Str)
 unique = |values| values.fold([], |all, value| if (all.contains(value)) all else all.append(value))
@@ -1352,11 +1359,32 @@ expand_import = |imported, target, binding| {
 			}
 		}
 	}
+	# A composition states each relationship once, between two components.
+	var $gaps = []
+	repeated = Lookup.repeated(Lookup.index(decoded.relationships.map(|edge| { key: edge_key(edge), value: {} })))
+	var $stated = []
 	for edge in decoded.relationships {
 		if !ids.contains(edge.from) or !ids.contains(edge.to) {
 			return Err("dangling/external imported relationship; provide referenced graph explicitly")
 		}
-		$edges = $edges.append({ ..edge, from: map_id(edge.from), to: map_id(edge.to), basis: if (edge.basis.is_empty()) "Verified imported ${decoded.version} relationship" else edge.basis })
+		key = edge_key(edge)
+		if edge.from == edge.to {
+			$gaps = $gaps.append("relationship of a package with itself")
+		} else if $stated.contains(key) {
+			$gaps = $gaps.append("relationship stated more than once")
+		} else {
+			if repeated.contains(key) {
+				$stated = $stated.append(key)
+			}
+			$edges = $edges.append({ ..edge, from: map_id(edge.from), to: map_id(edge.to), basis: if (edge.basis.is_empty()) "Verified imported ${decoded.version} relationship" else edge.basis })
+		}
+	}
+	# Listing a package places it in the inventory the document describes,
+	# without saying how: `other` claims no containment or dependency.
+	described = decoded.roots.first() ?? ""
+	reached = connected(decoded.roots, decoded.relationships)
+	for id in ids.drop_if(|candidate| reached.contains(candidate)) {
+		$edges = $edges.append({ from: map_id(described), to: map_id(id), relation: "other", scope: "", basis: "Listed in the imported ${decoded.version} document, which does not connect it to the package it describes" })
 	}
 	# A package URL two imported packages share stays with the first.
 	var $claimed = []
@@ -1404,33 +1432,40 @@ expand_import = |imported, target, binding| {
 		Ok(component) => return Err("imported component ${component.id} names an absolute developer path or a credential; it cannot be published")
 		Err(_) => {}
 	}
-	verified = if (binding.is_ok()) "Document digest and upstream subject artifact identity match; completeness and undisclosed closure remain unverified" else "Document integrity verified; upstream subject not bound to a resolved artifact, so composition claims remain unverified"
-	omitted = if (decoded.gaps.is_empty()) "" else ". Not imported from ${decoded.version}: ${Str.join_with(decoded.gaps, "; ")}"
-	var $coverage = [{ scope: "import:${imported.id}", component: "", aspect: "", status: "incomplete", reason: "${verified}${omitted}", contact: imported.contact }]
+	# Coverage a document states against its own graph, or not in full, is no
+	# evidence. A statement stands or falls whole: keeping the rest of one
+	# could keep the stronger of two claims that conflict.
+	var $claims = []
 	for statement in decoded.evidence {
 		upstream : Try({ coverage : List(Sbom.Coverage) }, _)
 		upstream = Json.parse(Sbom.normalize_input(statement) ?? statement)
 		match upstream {
 			Ok(evidence_) => {
-				_ = Sbom.validate_coverage(evidence_.coverage, ids, decoded.relationships)?
-				$coverage = $coverage.concat(
-					evidence_.coverage.map(
-						|claim| {
-							..claim,
-							scope: "import:${imported.id}:${claim.scope}",
-							component: if claim.component.is_empty() {
-								""
-							} else {
-								map_id(claim.component)
-							},
-						},
-					),
-				)
+				claims = $claims.concat(evidence_.coverage)
+				if Sbom.validate_coverage(claims, ids, decoded.relationships).is_ok() {
+					$claims = claims
+				} else {
+					$gaps = $gaps.append("coverage statement that is incomplete, repeated or contradictory")
+				}
 			}
 			Err(_) => {}
 		}
 	}
-	Ok({ components: $unified, relationships: $edges, coverage: $coverage })
+	verified = if (binding.is_ok()) "Document digest and upstream subject artifact identity match; completeness and undisclosed closure remain unverified" else "Document integrity verified; upstream subject not bound to a resolved artifact, so composition claims remain unverified"
+	gaps = decoded.gaps.concat(tally($gaps))
+	omitted = if (gaps.is_empty()) "" else ". Not imported from ${decoded.version}: ${Str.join_with(gaps, "; ")}"
+	coverage = $claims.map(
+		|claim| {
+			..claim,
+			scope: "import:${imported.id}:${claim.scope}",
+			component: if claim.component.is_empty() {
+				""
+			} else {
+				map_id(claim.component)
+			},
+		},
+	).prepend({ scope: "import:${imported.id}", component: "", aspect: "", status: "incomplete", reason: "${verified}${omitted}", contact: imported.contact })
+	Ok({ components: $unified, relationships: $edges, coverage })
 }
 
 # Keep JSON boolean nominal rather than an inferred single tag.
@@ -2100,23 +2135,9 @@ read_foreign_bom = |tree, ignored| {
 	# describes, without saying how. One nothing connects to the described
 	# component is related to it as `other`, which claims no containment.
 	root_ids = roots.keep_if(|root| root.parent.is_empty()).map(|root| root.id)
-	var $reached = root_ids
-	var $changed = True
-	while $changed {
-		$changed = False
-		for edge in $edges {
-			if $reached.contains(edge.from) and !$reached.contains(edge.to) {
-				$reached = $reached.append(edge.to)
-				$changed = True
-			}
-			if $reached.contains(edge.to) and !$reached.contains(edge.from) {
-				$reached = $reached.append(edge.from)
-				$changed = True
-			}
-		}
-	}
+	reached = connected(root_ids, $edges)
 	for root in root_ids {
-		for entry in entries.keep_if(|candidate| candidate.parent.is_empty() and !root_ids.contains(candidate.id) and !$reached.contains(candidate.id)) {
+		for entry in entries.keep_if(|candidate| candidate.parent.is_empty() and !root_ids.contains(candidate.id) and !reached.contains(candidate.id)) {
 			$edges = $edges.append({ from: root, to: entry.id, relation: "other", scope: "", basis: "Listed in the CycloneDX BOM's components; the BOM states no relationship to the described component" })
 		}
 	}

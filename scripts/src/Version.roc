@@ -36,14 +36,14 @@ Version := [].{
 	outputs : Str -> Str
 	outputs = |version| "version=${version}\ntitle=${ReleaseNotes.title(version)}\nprerelease=${if (ReleaseNotes.prerelease(version)) "true" else "false"}\n"
 
-	## Releases build with the newest official nightly, pinned in source. A
+	## Releases build with the latest numbered Roc release, pinned in source. A
 	## newer upstream release requires another reviewed update and test run.
 	compiler_problem : Str, Str -> Str
 	compiler_problem = |pinned, latest|
-		if pinned.trim() == latest.trim() and pinned.trim().starts_with("nightly-") {
+		if pinned.trim() == latest.trim() and valid(pinned.trim()) and !pinned.contains("-") {
 			""
 		} else {
-			"release compiler ${pinned.trim()} is not the latest nightly ${latest.trim()}; update the compiler pin and rerun the full suite"
+			"release compiler ${pinned.trim()} is not the latest numbered Roc release ${latest.trim()}; update the compiler pin and rerun the full suite"
 		}
 
 	## The version constants a release of `version` needs, or what is wrong.
@@ -80,7 +80,7 @@ Version := [].{
 			cli_source = Path.read_utf8!(Path.utf8("${root}/blueprint-cli/main.roc"))?
 			reason = constants_problem(version, flake, cli_source)
 			Process.check!(reason.is_empty(), reason)?
-			latest = Process.succeed!(Process.command("gh", ["api", "repos/roc-lang/nightlies/releases/latest", "--jq", ".tag_name"], root))?.stdout
+			latest = Process.succeed!(Process.command("gh", ["api", "repos/roc-lang/roc/releases/latest", "--jq", ".tag_name"], root))?.stdout
 			Process.check!(compiler_problem(compiler_tag, latest).is_empty(), compiler_problem(compiler_tag, latest))?
 			unpublished!(root, version)?
 		}
@@ -219,8 +219,10 @@ expect Version.constants_problem("0.5.0", "  version = \"0.5.0\";\n", "version =
 expect Version.constants_problem("0.5.0", "  version = \"0.4.1\";\n", "version = \"0.5.0\"\n") == "releasing 0.5.0 needs version = \"0.5.0\" in flake.nix (now 0.4.1) and blueprint-cli/main.roc (now 0.5.0)"
 expect Version.constants_problem("0.5.0", "", "version = \"0.5.0\"\n") != ""
 
-expect Version.compiler_problem("nightly-new\n", "nightly-new\n") == ""
-expect Version.compiler_problem("nightly-old", "nightly-new") != ""
+expect Version.compiler_problem("0.2.0\n", "0.2.0\n") == ""
+expect Version.compiler_problem("0.1.0", "0.2.0") != ""
+expect Version.compiler_problem("nightly-2026-12-14-4c927cf", "nightly-2026-12-14-4c927cf") != ""
+expect Version.compiler_problem("0.2.0-rc1", "0.2.0-rc1") != ""
 expect Version.compiler_problem("", "") != ""
 expect Version.compiler_problem("latest", "latest") != ""
 

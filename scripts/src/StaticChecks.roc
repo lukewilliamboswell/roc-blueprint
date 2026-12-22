@@ -8,7 +8,7 @@ StaticChecks := [].{
 	formatted = ["blueprint-core", "blueprint-platform", "blueprint-nix", "blueprint-cli", "fixtures", "examples"]
 
 	## The directories `roc-stable fmt --check` covers instead. `roc fmt`
-	## rewrites a header's `roc` field to the nightly that runs it, so the
+	## rewrites a header's `roc` field to the compiler that runs it, so the
 	## scripts are formatted by the compiler their headers name.
 	formatted_stable = ["scripts"]
 
@@ -111,9 +111,9 @@ StaticChecks := [].{
 	## The Systems `blueprint` runs on (`supported_host` in the CLI).
 	host_systems = ["x86_64-linux", "aarch64-linux", "aarch64-darwin", "x86_64-darwin", "x86_64-windows"]
 
-	## With no compatible compiler at hand, the CLI downloads the nightly it
+	## With no compatible compiler at hand, the CLI installs the release it
 	## evaluates with by a digest it records itself. There must be an entry
-	## for that nightly on every System it runs on.
+	## for that release on every System it runs on.
 	bootstrap_problem : Str, Str -> Str
 	bootstrap_problem = |compiler_version, bootstrap_source| {
 		tag = compiler_version.trim()
@@ -123,7 +123,7 @@ StaticChecks := [].{
 
 	## The scripts run on `roc-stable`, which the flake names as `rocStableTag`.
 	## Each script it runs says so twice: its first line starts it under that
-	## command, and its header's `roc` field names that same nightly, so
+	## command, and its header's `roc` field names that same release, so
 	## another compiler refuses it. Nothing else selects a compiler: not a
 	## `.roc-version`, which the product's `blueprint-cli/compiler-version`
 	## replaced, and not a `roc` field in the platform, a package, an example
@@ -159,12 +159,12 @@ StaticChecks := [].{
 	## The scripts the product compiler builds: the smoke program built
 	## beside each binary, the standalone SBOM tool released as one, and the
 	## tool the stubbed suites stand in for Nix with. A header that named
-	## `roc-stable`'s nightly would stop them the day the two compilers
+	## `roc-stable`'s release would stop them the day the two compilers
 	## differ, so they name none; the bundled SBOM app gets the product pin
 	## when it is staged (scripts/src/Bundle.roc).
 	product_built = ["scripts/test_release.roc", "scripts/sbom.roc", "scripts/smoke_binary.roc", "scripts/stubs/tool.roc"]
 
-	## Each file and nightly in what `git grep` prints for `roc` header
+	## Each file and version in what `git grep` prints for `roc` header
 	## fields: lines of `<file>:<indent>roc: "<tag>",`.
 	header_pins : Str -> List((Str, Str))
 	header_pins = |listed|
@@ -307,7 +307,7 @@ expect StaticChecks.header_pins("") == []
 expect StaticChecks.compilers_problem("", Ok("nightly-1"), pin_sample, [("scripts/test.roc", "#!/usr/bin/env roc-stable")]) == ""
 expect StaticChecks.compilers_problem(".roc-version\n", Ok("nightly-1"), "", []) != ""
 expect StaticChecks.compilers_problem("", Err(NoConstant), pin_sample, [("scripts/test.roc", "#!/usr/bin/env roc-stable")]) == "flake.nix does not name rocStableTag"
-# A script without the pin, with another nightly's or with two.
+# A script without the pin, with another release's or with two.
 expect StaticChecks.compilers_problem("", Ok("nightly-1"), "", [("scripts/test.roc", "#!/usr/bin/env roc-stable")]) == "scripts must pin rocStableTag in their header, as roc: \"nightly-1\": scripts/test.roc"
 expect StaticChecks.compilers_problem("", Ok("nightly-2"), pin_sample, [("scripts/test.roc", "#!/usr/bin/env roc-stable")]) != ""
 expect StaticChecks.compilers_problem("", Ok("nightly-1"), "${pin_sample}${pin_sample}", [("scripts/test.roc", "#!/usr/bin/env roc-stable")]) != ""

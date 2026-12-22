@@ -47,4 +47,4 @@ Replace `link-inputs.lock.json` with the `link-inputs.lock.json` asset of the
 new release, byte for byte, and run `scripts/link_inputs.roc fetch` and
 `scripts/test.roc`. That is a dependency change: review the release, its source
 revision and its provenance before merging, as described in roc-automation's
-[artifact verification guide](https://github.com/lukewilliamboswell/roc-automation/blob/main/docs/artifact-verification.md).
+[artifact verification guide](https://github.com/lukewilliamboswell/roc-automation/blob/main/docs/artifact-verification.adoc).

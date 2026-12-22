@@ -1,7 +1,7 @@
 #!/usr/bin/env roc-stable
 app [main!] {
 	cli: platform "https://github.com/roc-lang/basic-cli/releases/download/0.29.0/9WyaGWRAjfxQYBS6Q1BkXR3F1mauDvLUzQDaQmLVAWWC.tar.zst",
-	roc: "nightly-2026-11-25-d5a4f1e",
+	roc: "0.1.0",
 }
 
 import cli.Env
@@ -10,7 +10,7 @@ import cli.Path
 import cli.Stderr
 import src/Fuzz
 
-## Build and run the roc-fuzz targets in `blueprint-core/fuzz/`. Run from the
+## Build and run the roc-star targets in `blueprint-core/fuzz/`. Run from the
 ## repository root.
 ##
 ##   scripts/fuzz.roc                  replay each target's committed corpus (seconds)

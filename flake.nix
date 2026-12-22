@@ -34,34 +34,34 @@
           lib = pkgs.lib;
 
           # The compiler the product is built with and that a released
-          # `blueprint` embeds: the nightly in blueprint-cli/compiler-version,
+          # `blueprint` embeds: the release in blueprint-cli/compiler-version,
           # from the official release archives pinned below.
           rocTag = lib.trim (builtins.readFile ./blueprint-cli/compiler-version);
           # Official archives can precede their roc-overlay inventory entry.
           compilerArchives = {
             "x86_64-linux" = {
-              url = "https://github.com/roc-lang/nightlies/releases/download/nightly-2026-12-14-4c927cf/roc_nightly-linux_x86_64-2026-12-14-4c927cf.tar.gz";
-              hash = "sha256-rM4Zz7qQ71AG7jhErPKOzwTWcHUv/Ni9A4XVxh+L5D0=";
+              url = "https://github.com/roc-lang/roc/releases/download/0.1.0/roc-linux_x86_64-0.1.0.tar.gz";
+              hash = "sha256-QPPkP3YtvxhZcgFzmm9kW63NBe2/nqNTgFxUU6kzbP0=";
             };
             "aarch64-linux" = {
-              url = "https://github.com/roc-lang/nightlies/releases/download/nightly-2026-12-14-4c927cf/roc_nightly-linux_arm64-2026-12-14-4c927cf.tar.gz";
-              hash = "sha256-h/doWs8FGdkC+xKDcFbjkVOnk98P3MCtY+OxSpMuqRk=";
+              url = "https://github.com/roc-lang/roc/releases/download/0.1.0/roc-linux_arm64-0.1.0.tar.gz";
+              hash = "sha256-Y1w4oBKP3HfP5PIl7NLiE+JPBP5l48y6/qXKIOBB0B8=";
             };
             "aarch64-darwin" = {
-              url = "https://github.com/roc-lang/nightlies/releases/download/nightly-2026-12-14-4c927cf/roc_nightly-macos_apple_silicon-2026-12-14-4c927cf.tar.gz";
-              hash = "sha256-k7dtf3kNu455iF3l+9HWDaF2Dob6ZeprVYx2D7U17cg=";
+              url = "https://github.com/roc-lang/roc/releases/download/0.1.0/roc-macos_apple_silicon-0.1.0.tar.gz";
+              hash = "sha256-YUPtfrK1vrrvpsS0j5fe3g6XZE1P3gdrYlgHbL7PxQQ=";
             };
           };
-          roc = roc-overlay.packages.${system}.nightly.overrideAttrs (previous: {
+          roc = roc-overlay.packages.${system}.stable.overrideAttrs (previous: {
             version = rocTag;
             src = rocArchive system;
             meta = previous.meta // {
-              changelog = "https://github.com/roc-lang/nightlies/releases/tag/${rocTag}";
+              changelog = "https://github.com/roc-lang/roc/releases/tag/${rocTag}";
             };
             passthru = previous.passthru // {
               tag = rocTag;
               compilerVersion = rocTag;
-              compilerCommit = "4c927cfd293a10ffdf79821991679ac628227c6e";
+              compilerCommit = "ee835686f9eae076bee7422c26e7cf8deb20aa0e";
               source = {
                 inherit (compilerArchives.${system}) url;
                 sha256 = compilerArchives.${system}.hash;
@@ -72,11 +72,13 @@
 
           # The compiler the scripts in scripts/ run on, under the command name
           # `roc-stable` alone. It moves only by a reviewed edit here, so the
-          # scripts keep working while the product moves to a newer nightly.
-          rocStableTag = "nightly-2026-11-25-d5a4f1e";
+          # scripts keep working while the product moves to a newer release.
+          rocStableTag = "0.1.0";
+          # The overlay names release 0.1.0 `roc_0_1_0`.
+          overlayName = version: "roc_" + builtins.replaceStrings [ "." ] [ "_" ] version;
           # Reuse the official archive when both pins agree, including before
           # roc-overlay inventories it. The maintenance pin remains explicit.
-          rocStableCompiler = if rocStableTag == rocTag then roc else roc-overlay.packages.${system}.${rocStableTag};
+          rocStableCompiler = if rocStableTag == rocTag then roc else roc-overlay.packages.${system}.${overlayName rocStableTag};
           rocStable = pkgs.runCommand "roc-stable-${rocStableTag}" { } ''
             mkdir -p "$out/bin"
             ln -s ${lib.getExe rocStableCompiler} "$out/bin/roc-stable"
@@ -87,7 +89,7 @@
           # `darwin/` sysroot of the Apple Silicon archive beside it. Roc links
           # macOS programs against that sysroot and looks for it next to its own
           # executable, so `roc` is not wrapped or moved. Only the macOS archive
-          # ships the sysroot. Each archive is pinned explicitly from the official nightly release,
+          # ships the sysroot. Each archive is pinned explicitly from the official release,
           # independently of when roc-overlay inventories that release.
           rocArchive = archiveSystem: pkgs.fetchurl compilerArchives.${archiveSystem};
           rocCross = pkgs.runCommand "roc-cross-${rocTag}" { } ''
@@ -103,7 +105,7 @@
           # foreign-system fetch derivation itself cannot run on the Linux builder.
           rocStableArchive = archiveSystem:
             if rocStableTag == rocTag then rocArchive archiveSystem else
-            let recorded = roc-overlay.packages.${archiveSystem}.${rocStableTag}.src;
+            let recorded = roc-overlay.packages.${archiveSystem}.${overlayName rocStableTag}.src;
             in pkgs.fetchurl { url = recorded.url; sha256 = recorded.outputHash; };
           rocStableCross = pkgs.runCommand "roc-stable-cross-${rocStableTag}" { } ''
             mkdir -p "$out" sysroot
@@ -115,11 +117,11 @@
           # Released native documentation renderer, compatible with the reviewed
           # shared build-docs action. Never
           # patch its bytes: these hashes identify the published executables.
-          rocDocsVersion = "0.11.1";
+          rocDocsVersion = "0.14.0";
           rocDocsHashes = {
-            "x86_64-linux" = "sha256-/ebhQvHu9M3++19/Id+KxEkruMNfETy9HyWA3gXiW5I=";
-            "aarch64-linux" = "sha256-uXrZsPGI3SkFtqXFyjEjphikhPSs6NbPq5X9DmrfSkw=";
-            "aarch64-darwin" = "sha256-hJQ5Qf6FcbzgQmRx/8DM5Pt7zfjzXzma4YxGxxMMYAs=";
+            "x86_64-linux" = "sha256-wCbUxK3t/9CBnQ1rebgUdyz5Wv3khLgX6CYkqQ6hB2U=";
+            "aarch64-linux" = "sha256-7dPOrMiSiPFIg6nQxbK9pEVUNJqNDCiWh2Vzxc5tY1Q=";
+            "aarch64-darwin" = "sha256-3WI+eMZ4E/K+h//2Aig73gHxqmBfT6TIUuezYt+PK4A=";
           };
           rocDocsArchive = pkgs.fetchurl {
             url = "https://github.com/lukewilliamboswell/roc-automation/releases/download/tools-${rocDocsVersion}/roc-docs-${system}";
@@ -133,15 +135,15 @@
 
           # The specification `roc glue` writes the platform host's Zig
           # bindings from. The compiler archives do not ship it, so it comes
-          # from the same nightly's source archive, of which this is the one
+          # from the same release's source archive, of which this is the one
           # file needed. The hash is that archive's: it must change with
           # blueprint-cli/compiler-version, and the fetch fails until it does.
           rocGlueSpec =
             pkgs.runCommand "roc-glue-spec-${rocTag}"
               {
                 src = pkgs.fetchurl {
-                  url = "https://github.com/roc-lang/nightlies/releases/download/${rocTag}/roc_nightly-source-${lib.removePrefix "nightly-" rocTag}.tar.gz";
-                  hash = "sha256-DL/IaKixN+Rxhn2S0PoXYlYA/Vj8AjEfb5CIRy6nkwE=";
+                  url = "https://github.com/roc-lang/roc/releases/download/${rocTag}/roc-source-${rocTag}.tar.gz";
+                  hash = "sha256-ArVwpj38NNwfZeWHtzlEr3CeBYr7fX6nf7OZns9A0bQ=";
                 };
               }
               ''
@@ -156,12 +158,12 @@
           # up as "package download failed" in `nix build .#blueprint`.
           rocPackages = [
             {
-              url = "https://github.com/roc-lang/unicode/releases/download/4.3.0/7HGaK8HUHMs5judroSmUoS4TjPGZ1kAjPTyPDSCWiSKM.tar.zst";
-              hash = "sha256-0zpWbAxba/ssKUUAWAsn06KekBXAE85Z48eChycWC4E=";
+              url = "https://github.com/roc-lang/unicode/releases/download/4.3.3/AJfFMmhvmbgn7THAF1E1sofC3dZaVWPFmVV7GH8Bc7k7.tar.zst";
+              hash = "sha256-5L3ejepqvklShEw3t3ywGtwt+Njl9vG22LCRMp4n3Ks=";
             }
             {
-              url = "https://github.com/lukewilliamboswell/roc-parser/releases/download/4.0.0/FZVf39nPJLaMEmchcwTU5rWtMrcipBGbGsTk3nHzvjzk.tar.zst";
-              hash = "sha256-K2h4kWv5jaGd2eHhEI8xxD4lmQRGNPqqJG0WSoz4cOo=";
+              url = "https://github.com/lukewilliamboswell/roc-parser/releases/download/8.0.0/QPjv6NUUjYwRwr35Xfj1pjfTLRMre7ZnWq2zyQpxs7M.tar.zst";
+              hash = "sha256-DhK0ArgvsdtmHA8PPzGa4Rw9r6kR8gvowLw7r+ndb9o=";
             }
             {
               url = "https://github.com/roc-lang/basic-cli/releases/download/0.29.0/9WyaGWRAjfxQYBS6Q1BkXR3F1mauDvLUzQDaQmLVAWWC.tar.zst";
@@ -172,12 +174,12 @@
               hash = "sha256-6e+qlQ5y9vds326vAEJFcvppsEumEnMjV6wEU2ePArQ=";
             }
             {
-              url = "https://github.com/lukewilliamboswell/weaver/releases/download/0.9.0/7j6KBFBEZ8pNMLQHkx9xiwyZ2PmwQPgKNDPUih6gKe77.tar.zst";
-              hash = "sha256-GjWtVaxW7tYwwcd8ZNTogTmyKshRC4YE8IksP6ty+Wg=";
+              url = "https://github.com/lukewilliamboswell/weaver/releases/download/0.11.0/7CdYzjBAJmprmnK45oTpmH6BXt76ZASN2Ck5uZQEoWsK.tar.zst";
+              hash = "sha256-13o88zCqCbdoiQChF2XUdg9mJYh8pzvaw+S4uwj1UjQ=";
             }
             {
-              url = "https://github.com/lukewilliamboswell/roc-ansi/releases/download/0.13.0/JXLM47L6CzrLXB5HBfqc27VnU6CD4jMm5Mk6dgbbovL.tar.zst";
-              hash = "sha256-g1Um8JrYgyBSP+3TWkdXVp3hSN29ENPxtXnev5f8vqQ=";
+              url = "https://github.com/lukewilliamboswell/roc-ansi/releases/download/0.13.3/BioPdu7WjVhTB2j1HaomKMi8htxsuwqwr79GbXY5nAUf.tar.zst";
+              hash = "sha256-k3UKm5mT5OKZb+rA3dbxmbbz/ZuoEVSnTwn0dIHh4ro=";
             }
             {
               url = "https://github.com/roc-lang/path/releases/download/4.0.0/7YfABZPwJAXtLBY2vm8FqMyGAtNxncCJ65HdNKHFGNnE.tar.zst";
@@ -198,7 +200,7 @@
 
           blueprint = pkgs.stdenv.mkDerivation {
             pname = "blueprint";
-            version = "0.16.0-rc.1";
+            version = "0.16.0";
             src = lib.fileset.toSource {
               root = ./.;
               fileset = lib.fileset.unions [
