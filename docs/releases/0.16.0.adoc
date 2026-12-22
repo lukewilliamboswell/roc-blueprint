@@ -26,6 +26,16 @@ built on basic-cli 0.29.0.
   removes downloads no project recorded using, and `--dry-run` changes
   nothing. Each run now records in the store which downloads its project
   used.
+* Import more suppliers' SBOMs: a document that lists a package without
+  connecting it to the package it describes now imports, with that package
+  related to its subject as `other`. Repeated relationships, a package's
+  relationship with itself, and coverage statements that are incomplete,
+  repeated or contradictory are left out and counted in the import's coverage.
+  Each of these used to refuse the whole import.
+* Sandboxed builds use a runner built with Roc 0.1.0, so every sandboxed build
+  runs again once after the upgrade.
+* An allocation request too large to represent stops Blueprint with an
+  out-of-memory message.
 
 == Upgrade
 

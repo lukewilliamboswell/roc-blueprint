@@ -158,12 +158,12 @@
           # up as "package download failed" in `nix build .#blueprint`.
           rocPackages = [
             {
-              url = "https://github.com/roc-lang/unicode/releases/download/4.3.0/7HGaK8HUHMs5judroSmUoS4TjPGZ1kAjPTyPDSCWiSKM.tar.zst";
-              hash = "sha256-0zpWbAxba/ssKUUAWAsn06KekBXAE85Z48eChycWC4E=";
+              url = "https://github.com/roc-lang/unicode/releases/download/4.3.3/AJfFMmhvmbgn7THAF1E1sofC3dZaVWPFmVV7GH8Bc7k7.tar.zst";
+              hash = "sha256-5L3ejepqvklShEw3t3ywGtwt+Njl9vG22LCRMp4n3Ks=";
             }
             {
-              url = "https://github.com/lukewilliamboswell/roc-parser/releases/download/4.0.0/FZVf39nPJLaMEmchcwTU5rWtMrcipBGbGsTk3nHzvjzk.tar.zst";
-              hash = "sha256-K2h4kWv5jaGd2eHhEI8xxD4lmQRGNPqqJG0WSoz4cOo=";
+              url = "https://github.com/lukewilliamboswell/roc-parser/releases/download/8.0.0/QPjv6NUUjYwRwr35Xfj1pjfTLRMre7ZnWq2zyQpxs7M.tar.zst";
+              hash = "sha256-DhK0ArgvsdtmHA8PPzGa4Rw9r6kR8gvowLw7r+ndb9o=";
             }
             {
               url = "https://github.com/roc-lang/basic-cli/releases/download/0.29.0/9WyaGWRAjfxQYBS6Q1BkXR3F1mauDvLUzQDaQmLVAWWC.tar.zst";
@@ -174,12 +174,12 @@
               hash = "sha256-6e+qlQ5y9vds326vAEJFcvppsEumEnMjV6wEU2ePArQ=";
             }
             {
-              url = "https://github.com/lukewilliamboswell/weaver/releases/download/0.9.0/7j6KBFBEZ8pNMLQHkx9xiwyZ2PmwQPgKNDPUih6gKe77.tar.zst";
-              hash = "sha256-GjWtVaxW7tYwwcd8ZNTogTmyKshRC4YE8IksP6ty+Wg=";
+              url = "https://github.com/lukewilliamboswell/weaver/releases/download/0.11.0/7CdYzjBAJmprmnK45oTpmH6BXt76ZASN2Ck5uZQEoWsK.tar.zst";
+              hash = "sha256-13o88zCqCbdoiQChF2XUdg9mJYh8pzvaw+S4uwj1UjQ=";
             }
             {
-              url = "https://github.com/lukewilliamboswell/roc-ansi/releases/download/0.13.0/JXLM47L6CzrLXB5HBfqc27VnU6CD4jMm5Mk6dgbbovL.tar.zst";
-              hash = "sha256-g1Um8JrYgyBSP+3TWkdXVp3hSN29ENPxtXnev5f8vqQ=";
+              url = "https://github.com/lukewilliamboswell/roc-ansi/releases/download/0.13.3/BioPdu7WjVhTB2j1HaomKMi8htxsuwqwr79GbXY5nAUf.tar.zst";
+              hash = "sha256-k3UKm5mT5OKZb+rA3dbxmbbz/ZuoEVSnTwn0dIHh4ro=";
             }
             {
               url = "https://github.com/roc-lang/path/releases/download/4.0.0/7YfABZPwJAXtLBY2vm8FqMyGAtNxncCJ65HdNKHFGNnE.tar.zst";

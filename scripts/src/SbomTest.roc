@@ -304,6 +304,46 @@ expect {
 	inventory.coverage.any(|entry| entry.component == "upstream-compiler" and entry.aspect == "dependencies" and entry.status == "unknown") and inventory.coverage.any(|entry| entry.component == "upstream-platform" and entry.aspect == "dependencies" and entry.status == "complete")
 }
 
+## The inventory of importing a changed SPDX 2.3 fixture as an unbound
+## upstream document, and what the import says it left out.
+import_changed : Str, Str -> { inventory : Sbom.Inventory, omitted : Str }
+import_changed = |before, after| {
+	text = fixture_native_linux_2.replace_each(before, after)
+	if text == fixture_native_linux_2 {
+		crash "the fixture has no ${before}"
+	}
+	upstream = { ..imported_document, document: text, sha256: Crypto.SHA256.hash(text.to_utf8()).to_hex() }
+	inventory = match inspect({ ..SbomTest.composition, components: [], relationships: [], imported_documents: [upstream] }) {
+		Ok(found) => found
+		Err(problem) => crash "import failed: ${problem}"
+	}
+	omitted = inventory.coverage.find_first(|entry| entry.scope == "import:upstream").map_ok(|entry| entry.reason) ?? ""
+	{ inventory, omitted }
+}
+
+expect {
+	# Coverage in no vocabulary is left out whole, and the import says so.
+	{ inventory, omitted } = import_changed("\\\"status\\\":\\\"incomplete\\\"", "\\\"status\\\":\\\"@incomplete\\\"")
+	inventory.coverage.map(|entry| entry.scope) == ["import:upstream", "native-closure"] and omitted.contains("1 × coverage statement that is incomplete, repeated or contradictory")
+}
+expect {
+	# Sound coverage still arrives, and nothing is reported left out.
+	{ inventory, omitted } = import_changed("Opaque task lacks", "Opaque task still lacks")
+	inventory.coverage.any(|entry| entry.scope == "import:upstream:native-closure" and entry.status == "incomplete") and !omitted.contains("Not imported")
+}
+expect {
+	# A package whose only relationship has no meaning here stays listed, and
+	# is related to the described package without claiming containment.
+	{ inventory, omitted } = import_changed("BUILD_DEPENDENCY_OF", "AMENDS")
+	inventory.relationships.keep_if(|relation| relation.to == "upstream-compiler" or relation.from == "upstream-compiler").map(|relation| (relation.from, relation.relation, relation.scope)) == [("upstream-Subject", "other", "")] and omitted.contains("1 × relationship of type AMENDS")
+}
+expect {
+	# `A CONTAINS B` and `B CONTAINED_BY A` are one relationship.
+	link = |from, type, to| "{\"spdxElementId\":\"SPDXRef-${from}\",\"relatedSpdxElement\":\"SPDXRef-${to}\",\"relationshipType\":\"${type}\"}"
+	{ inventory, omitted } = import_changed("\"relationships\":[", "\"relationships\":[${link("native", "CONTAINED_BY", "platform")},${link("native", "DEPENDS_ON", "native")},")
+	inventory.relationships.keep_if(|relation| relation.to == "upstream-native").len() == 1 and omitted.contains("1 × relationship of a package with itself") and omitted.contains("1 × relationship stated more than once")
+}
+
 # Complete known-input dispositions; a tool's availability proves no containment.
 tool_spec = { ..SbomTest.spec, environments: [{ name: "builder", parents: [], tools: [{ source: "packages", name: "cc" }], overlays: [] }] }
 expect Sbom.inspect(tool_spec, SbomTest.lock, "x86_64-linux", SbomTest.composition).is_err()

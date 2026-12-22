@@ -5,7 +5,7 @@ import cli.Stdout
 import Process
 import Script
 
-## Build each roc-fuzz target in `blueprint-core/fuzz/` with coverage
+## Build each roc-star target in `blueprint-core/fuzz/` with coverage
 ## instrumentation and run it. A crash fails the script; libFuzzer prints the
 ## reproducing input and writes it under the artifacts directory.
 ##

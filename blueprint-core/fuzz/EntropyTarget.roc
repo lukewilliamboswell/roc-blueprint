@@ -1,9 +1,10 @@
 import pf.Arbitrary
 import pf.Fuzz
+import pf.Star
 import pf.Target
 
 ## Keep the existing corpus format: every input is generator entropy, including
-## inputs whose bytes resemble roc-fuzz's newer encoded-value envelope. Product
+## inputs whose bytes resemble roc-star's newer encoded-value envelope. Product
 ## types keep their own codecs; fuzzing does not require a binary codec for them.
 EntropyTarget := [].{
 	target_with : { name : Str, generator : Fuzz.Generator(a), test : a -> Fuzz.Outcome, show : a -> Str } -> Target
@@ -17,7 +18,7 @@ EntropyTarget := [].{
 			example: |_| crash "entropy target declares no saved examples",
 			run!: |bytes| {
 				value = prepare!(generator, bytes)
-				measured = Fuzz.measure!("$property", || property(value))
+				measured = Star.measure!("$property", || property(value))
 				match measured.value {
 					Keep => 0
 					Reject => 1

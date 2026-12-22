@@ -19,7 +19,7 @@ blueprint-core/          roc-blueprint-core: Spec, Provider contract, validation
   Sbom.roc               pure SBOM inventory; writes SPDX 3.0.1, SPDX 2.3 and CycloneDX 1.7, reads SPDX 3.0.1, 2.3 and 2.2 and its own CycloneDX
   Spdx3.roc, Spdx2.roc   the SPDX 3.0.1 and 2.x rules, held to the schemas pinned in tests/sbom/schema/
   CycloneDx.roc          the CycloneDX 1.7 rules, held to the schema pinned in tests/sbom/schema/
-  fuzz/                  roc-fuzz targets: spec-parse, spec-round-trip, project-validate,
+  fuzz/                  roc-star targets: spec-parse, spec-round-trip, project-validate,
                          lock-parse, lock-snapshot-parse, lock-snapshot-round-trip,
                          lock-snapshot-project, sbom-render, sbom-read, build-record-parse,
                          build-model-compare, nix-native-decode, nix-lock-decode
@@ -47,7 +47,7 @@ scripts/                 Roc scripts, run from the repository root; their module
   test_bootstrap.roc     test embedded compiler installation, repair and concurrency
   build_release.roc      cross-build the CLI, the SBOM tool and the smoke-test program for each released system
   smoke_binary.roc       run a built CLI with no Roc and no Python of its own; with --no-nix, with no Nix either
-  fuzz.roc               replay or fuzz the roc-fuzz targets
+  fuzz.roc               replay or fuzz the roc-star targets
   release_notes.roc      render a release's notes from docs/releases/
   package_examples.roc   archive the examples with a release's platform URL
   package_sbom_fixtures.roc  archive the SBOM fixture set with its case contract

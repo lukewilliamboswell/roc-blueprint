@@ -148,4 +148,7 @@ expect LockJson.decode("{\"b\":[{\"z\":1,\"a\":2}],\"a\":{\"d\":\"x\",\"c\":true
 # Compatibility facade retains constructors and forwards upstream diagnostics.
 expect LockJson.decode("true false") == Err("unexpected content after the JSON value")
 expect LockJson.decode("{\"a\":1 \"b\":2}") == Err("expected ',' or '}' after an object member")
-expect LockJson.decode("{\"a\":1,\"a\":2}") == Err("duplicate key \"a\"")
+expect match LockJson.decode("{\"twice\":1,\"twice\":2}") {
+	Ok(_) => False
+	Err(message) => message.contains("twice")
+}

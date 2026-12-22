@@ -87,7 +87,7 @@ The required checks are listed under
 the workflows when changing CI.
 
 The product and maintenance scripts use basic-cli 0.29.0. The product
-and maintenance compilers are both Roc 0.1.0. Fuzz targets use roc-fuzz 0.7.0.
+and maintenance compilers are both Roc 0.1.0. Fuzz targets use roc-star 0.11.0.
 
 The complete suite requires x86_64 Linux and a running Nix daemon; the
 development shell supplies the rest. `zig build` builds the platform host for

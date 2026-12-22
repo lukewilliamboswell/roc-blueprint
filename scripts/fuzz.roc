@@ -10,7 +10,7 @@ import cli.Path
 import cli.Stderr
 import src/Fuzz
 
-## Build and run the roc-fuzz targets in `blueprint-core/fuzz/`. Run from the
+## Build and run the roc-star targets in `blueprint-core/fuzz/`. Run from the
 ## repository root.
 ##
 ##   scripts/fuzz.roc                  replay each target's committed corpus (seconds)
