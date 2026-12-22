@@ -11,7 +11,7 @@ all-settings::
 Two Nix package sources, each tool written with its source, a named overlay
 scoped to `dev`, parent-first environment inheritance, shell aliases,
 argument-list tasks, a Roc package, two fetched programs
-(`Recipes.roc_nightly` and `Recipes.file`), an expected tool and raw Nix
+(`Recipes.roc_release` and `Recipes.file`), an expected tool and raw Nix
 settings. `ci` uses `base` without the overlay.
 
 composition::

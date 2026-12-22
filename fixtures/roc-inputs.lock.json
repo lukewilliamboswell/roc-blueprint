@@ -1,10 +1,10 @@
 {
-  "compiler": "nightly-2026-11-24-ff5e544",
+  "compiler": "roc_0_1_0",
   "overlay": {
     "owner": "roc-lang",
     "repo": "roc-overlay",
-    "rev": "0d7d06b930d18c3cc229078bafc8fa056f821072",
-    "nar_hash": "sha256-rY3FRpkDqEW2c44lfwx+d/CsoHKBvwEf0akmkse48/A="
+    "rev": "4c409a0d9126590596c13bcd00b03a6c1be66510",
+    "nar_hash": "sha256-r37wXZPxaQlSgVhQImQZ/s+HDdm3Ntir2fJVZPVtagM="
   },
   "bundles": [
     {

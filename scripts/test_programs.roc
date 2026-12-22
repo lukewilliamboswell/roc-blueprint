@@ -4,7 +4,7 @@ app [main!] {
 	compilers: "../blueprint-cli/compilers.roc",
 	core: "../blueprint-core/main.roc",
 	nix: "../blueprint-nix/main.roc",
-	roc: "nightly-2026-11-25-d5a4f1e",
+	roc: "0.1.0",
 }
 
 import cli.Env

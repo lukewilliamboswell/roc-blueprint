@@ -20,7 +20,7 @@ import pf.Recipes
 config = [
 	Name("my-package"),
 	Environment("dev", [
-		Programs([Fetch("roc-stable", Recipes.roc_nightly("nightly-2026-12-14-4c927cf"))]),
+		Programs([Fetch("roc-stable", Recipes.roc_release("0.1.0"))]),
 		Expect(["git"]),
 		RocPackages([
 			"https://github.com/roc-lang/basic-cli/releases/download/0.29.0/9WyaGWRAjfxQYBS6Q1BkXR3F1mauDvLUzQDaQmLVAWWC.tar.zst",
@@ -174,7 +174,7 @@ another process that is running a program from it at that moment loses it.
 
 The store may be deleted at any time; the next run fetches what it needs
 again. The files of a tree are read-only and its directories are not, so an
-ordinary `rm -r` removes it. A Roc nightly is about 67 MB as an artifact and
+ordinary `rm -r` removes it. A Roc compiler is about 90 MB as an artifact and
 about 220 MB unpacked, and both are hashed on every use.
 
 == How a download is made
@@ -252,7 +252,7 @@ whatever the project expects:
 The release includes `blueprint-x86_64-darwin-<version>`, built for the platform's
 `x64mac` target. Current nixpkgs no longer builds for Intel macOS, so a
 project's tasks run there without a provider: from fetched programs, expected
-tools and Roc packages. `Recipes.roc_nightly` selects the nightly's
+tools and Roc packages. `Recipes.roc_release` selects the release's
 `macos_x86_64` archive. The `no-nix` CI job and the release's tests run the
 binary on `macos-15-intel`: installing the embedded compiler, writing a lock,
 reporting requirements, and building and running a basic-cli program.
@@ -268,7 +268,7 @@ The release includes `blueprint-x86_64-windows-<version>.exe` and the platform's
 lock, reporting requirements, and building and running a basic-cli program.
 
 The store uses `LOCALAPPDATA` when `XDG_CACHE_HOME` is unset.
-`Recipes.roc_nightly` selects the nightly's zip and `roc.exe`; the Windows
+`Recipes.roc_release` selects the release's zip and `roc.exe`; the Windows
 `tar` reads zip archives. Fetched programs are copied into a step's `bin`
 directory with their mode, never hard-linked, and need no `ln` or `chmod`.
 

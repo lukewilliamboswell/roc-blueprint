@@ -7,7 +7,7 @@ published platform. Each directory keeps its
 - [all-settings](all-settings/Blueprint.roc): two Nix package
   sources, each tool written with its source, a named overlay scoped to `dev`,
   parent-first environment inheritance, shell aliases, argv tasks, a Roc
-  package, two fetched programs (`Recipes.roc_nightly` and `Recipes.file`), an
+  package, two fetched programs (`Recipes.roc_release` and `Recipes.file`), an
   expected tool and raw Nix settings. `ci` uses `base` without that
   overlay. `scripts/test_scenarios.roc` runs this app through the CLI and
   `scripts/bundle.roc` against a platform bundle.

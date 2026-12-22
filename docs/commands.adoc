@@ -89,7 +89,7 @@ A project can also compare its committed compiler pin with the reported tag
 before installing tools. Keep upgrades explicit: align that pin when the
 project's automation is ready for the new compiler.
 
-When a project fetches the same nightly with `Recipes.roc_nightly`, it can
+When a project fetches the same release with `Recipes.roc_release`, it can
 reuse the compiler archive Blueprint installed in its store. Matching tags
 does not make an independently installed `roc-stable`, such as a Nix package,
 reuse Blueprint's cached executable.
@@ -497,7 +497,7 @@ for it; a program named on the command line is resolved again regardless.
 Otherwise the download for the system the update runs on is fetched and
 hashed, and is kept in the store for the run that follows. A program that is
 the very download `blueprint` fetched as its own compiler, as a
-`Recipes.roc_nightly` of that nightly is, is hashed from the store and not
+`Recipes.roc_release` of that version is, is hashed from the store and not
 fetched a second time.
 
 When the first URL is a GitHub release asset,
@@ -520,7 +520,7 @@ never asks GitHub anything.
 
 [source]
 ----
-blueprint: could not ask for the digests roc-lang/nightlies publishes for its release nightly-2026-12-14-4c927cf: HTTP 403 from https://api.github.com/repos/roc-lang/nightlies/releases/tags/nightly-2026-12-14-4c927cf (1 attempt). GitHub answers 60 such requests an hour from one address when no token is sent, and blueprint sends none. The digests of its downloads are computed by downloading each of them instead, and Blueprint.lock records them as computed
+blueprint: could not ask for the digests roc-lang/roc publishes for its release 0.1.0: HTTP 403 from https://api.github.com/repos/roc-lang/roc/releases/tags/0.1.0 (1 attempt). GitHub answers 60 such requests an hour from one address when no token is sent, and blueprint sends none. The digests of its downloads are computed by downloading each of them instead, and Blueprint.lock records them as computed
 ----
 
 Such an update downloads the program for every declared system, where one
@@ -556,8 +556,8 @@ then fails to write it has still said what it would have named.
 * *`BLUEPRINT_TARGET`* selects the declared execution system (default: this
   machine's System), not a separate artifact target.
 * *`ROC`* selects the compiler that reads `Blueprint.roc`, which must be the
-  nightly `blueprint` was built for; unset, a matching `roc` on `PATH` is
-  used, or the nightly is downloaded into the store.
+  Roc release `blueprint` was built for; unset, a matching `roc` on `PATH` is
+  used, or the embedded one is installed into the store.
 * *`XDG_CACHE_HOME`* names the directory that holds the store of downloads,
   `blueprint/`, and Roc's package cache, `roc/packages` (default: `.cache` in
   `HOME`).

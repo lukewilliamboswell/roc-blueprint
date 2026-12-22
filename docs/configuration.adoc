@@ -12,7 +12,7 @@ import pf.Recipes
 config = [
 	Name("my-project"),
 	Environment("dev", [
-		Programs([Fetch("roc-stable", Recipes.roc_nightly("nightly-2026-12-14-4c927cf"))]),
+		Programs([Fetch("roc-stable", Recipes.roc_release("0.1.0"))]),
 		Expect(["git"]),
 	]),
 	Shell("default", [Use("dev")]),
@@ -140,7 +140,7 @@ package source is involved and Nix is not started.
 ----
 Environment("dev", [
 	Programs([
-		Fetch("roc-stable", Recipes.roc_nightly("nightly-2026-12-14-4c927cf")),
+		Fetch("roc-stable", Recipes.roc_release("0.1.0")),
 		Fetch("blueprint", Recipes.file("https://github.com/lukewilliamboswell/roc-blueprint/releases/download/0.5.0/blueprint-{system}")),
 	]),
 ]),
@@ -222,7 +222,7 @@ config = [
 	Systems(["x86_64-linux", "aarch64-linux", "aarch64-darwin"]),
 	Environment("dev", [
 		Programs([
-			Fetch("roc-stable", Recipes.roc_nightly("nightly-2026-12-14-4c927cf")),
+			Fetch("roc-stable", Recipes.roc_release("0.1.0")),
 			Fetch("wasm-tools", wasm_tools),
 		]),
 	]),
@@ -328,7 +328,7 @@ app [config] { pf: platform "<the platform URL of a release>" }
 
 import pf.Recipes
 
-roc_stable = Fetch("roc-stable", Recipes.roc_nightly("nightly-2026-12-14-4c927cf"))
+roc_stable = Fetch("roc-stable", Recipes.roc_release("0.1.0"))
 
 config = [
 	Name("my-project"),
@@ -490,9 +490,9 @@ same name.
 A `Command` is a tool of a package source, so its environment starts Nix. A
 program that is published as a download needs neither: `Fetch` names its
 command itself. A Roc compiler for scripts is written
-`Fetch("roc-stable", Recipes.roc_nightly(tag))`, as in <<fetch-a-program>>;
-`Command("roc-stable", "nix#rocpkgs.<tag>")` with the roc-overlay selects
-the same compiler through Nix, for an environment a sandboxed build uses.
+`Fetch("roc-stable", Recipes.roc_release(version))`, as in <<fetch-a-program>>;
+`Command("roc-stable", "nix#rocpkgs.roc_0_1_0")` with the roc-overlay selects
+release 0.1.0 through Nix, for an environment a sandboxed build uses.
 
 [#configure-a-tool]
 == Configure a tool
@@ -591,7 +591,7 @@ run at all in a sandboxed build, which has no network:
 [source,roc]
 ----
 Environment("scripts", [
-	Programs([Fetch("roc-stable", Recipes.roc_nightly("nightly-2026-12-14-4c927cf"))]),
+	Programs([Fetch("roc-stable", Recipes.roc_release("0.1.0"))]),
 	RocPackages([
 		"https://github.com/roc-lang/basic-cli/releases/download/0.29.0/9WyaGWRAjfxQYBS6Q1BkXR3F1mauDvLUzQDaQmLVAWWC.tar.zst",
 		"https://github.com/roc-lang/http/releases/download/1.0.0/6ZUwqYhCS8PU9Mo6MF7oV82ET2o7KYb57CLKDq4cq4sS.tar.zst",
@@ -629,10 +629,10 @@ its compiler from a Nix source, since the Nix executor does not support download
 ----
 Packages("nix", From(NixPackages("github:NixOS/nixpkgs/nixos-unstable"))),
 Executor("native", Nix("nix")),
-Input("roc", "github:roc-lang/roc-overlay/a9b461cd4df73ccb69a79a2bc7f58ab60e715619"),
+Input("roc", "github:roc-lang/roc-overlay/4c409a0d9126590596c13bcd00b03a6c1be66510"),
 Environment("build-scripts", [
 	Overlays(["roc"]),
-	Command("roc-stable", "nix#rocpkgs.nightly-2026-10-27-de79a0f"),
+	Command("roc-stable", "nix#rocpkgs.roc_0_1_0"),
 	RocPackages([
 		"https://github.com/roc-lang/basic-cli/releases/download/0.29.0/9WyaGWRAjfxQYBS6Q1BkXR3F1mauDvLUzQDaQmLVAWWC.tar.zst",
 		"https://github.com/roc-lang/http/releases/download/1.0.0/6ZUwqYhCS8PU9Mo6MF7oV82ET2o7KYb57CLKDq4cq4sS.tar.zst",
@@ -641,7 +641,7 @@ Environment("build-scripts", [
 Build("notes", [Execute("native"), Use("build-scripts"), Run(["roc-stable", "scripts/notes.roc"]), Output("notes.txt")]),
 ----
 
-The overlay is pinned to a revision that records this nightly. Keep the
+The overlay is pinned to a revision that records this release. Keep the
 overlay revision and compiler version in step when changing the compiler.
 
 An extending environment inherits its parent's bundles.

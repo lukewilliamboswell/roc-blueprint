@@ -12,7 +12,7 @@ import Script
 ## Roc links macOS programs against a minimal sysroot it expects beside its own
 ## executable. Only the macOS compiler archive ships that sysroot, so the
 ## compiler is the flake's `roc-cross` package: the Linux archive with the
-## macOS archive's sysroot beside it, for the nightly in `blueprint-cli/compiler-version`, each
+## macOS archive's sysroot beside it, for the release in `blueprint-cli/compiler-version`, each
 ## fetched by the official URL and hash recorded in the flake.
 Release := [].{
 

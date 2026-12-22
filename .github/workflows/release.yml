@@ -130,7 +130,7 @@ jobs:
 
       - id: docs
         name: Render the manual as a site and a PDF
-        uses: lukewilliamboswell/roc-automation/actions/build-docs@c554614bc0fe370558c10845ba94e9ef355fe11e # tools-0.11.1 renderer
+        uses: lukewilliamboswell/roc-automation/actions/build-docs@c554614bc0fe370558c10845ba94e9ef355fe11e # tools-0.14.0 renderer
         with:
           site-url: https://lukewilliamboswell.github.io/roc-blueprint/
           renderer-binary: ${{ steps.roc.outputs.renderer }}
@@ -401,10 +401,10 @@ jobs:
           done
           test "$(find published -type f | wc -l)" = "${#assets[@]}"
 
-          # A nightly released during the build invalidates this candidate.
+          # A Roc release published during the build invalidates this candidate.
           # Leave the draft unpublished; update the pin and repeat the tests.
-          latest=$(gh api repos/roc-lang/nightlies/releases/latest --jq .tag_name)
-          test "$COMPILER_TAG" = "$latest" || { echo "Compiler $COMPILER_TAG is no longer the latest nightly ($latest); update the pin and rerun the full suite" >&2; exit 1; }
+          latest=$(gh api repos/roc-lang/roc/releases/latest --jq .tag_name)
+          test "$COMPILER_TAG" = "$latest" || { echo "Compiler $COMPILER_TAG is no longer the latest Roc release ($latest); update the pin and rerun the full suite" >&2; exit 1; }
 
           gh release edit "$VERSION" --draft=false
 

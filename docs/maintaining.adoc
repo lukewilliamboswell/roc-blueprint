@@ -7,22 +7,22 @@ request, with whatever the new compiler breaks fixed in the same request.
 
 To move the product compiler:
 
-. Put the nightly's tag in `blueprint-cli/compiler-version`.
+. Put the release's version, such as `0.1.0`, in `blueprint-cli/compiler-version`.
 . Replace the entries of `compilers` in `blueprint-cli/Bootstrap.roc` (see
-   <<the-bootstrap-table>>) with the nightly's.
-. If the locked roc-overlay predates that nightly, run
+   <<the-bootstrap-table>>) with the release's.
+. If the locked roc-overlay predates that release, run
    `nix flake update roc-overlay`. Update `compilerArchives` in the flake
    from the official release metadata even if the overlay has not indexed it yet.
 . Set the overlay and a compiler it actually inventories in
-   `fixtures/roc-inputs.lock.json`. This Nix-fixture compiler is independent
-   of the product compiler when the overlay inventory lags the official nightly.
+   `fixtures/roc-inputs.lock.json`, where release 0.1.0 is `roc_0_1_0`. This Nix-fixture compiler is independent
+   of the product compiler when the overlay inventory lags the official release.
 . Move the basic-cli release in `blueprint-cli/main.roc`, the fixtures, the
    examples, `scripts/src/SmokeBinary.roc` and `rocPackages` in `flake.nix`
-   if the nightly needs a newer one.
-. Move the nightly the manual's examples and `Published.snippet` fetch as
+   if the release needs a newer one.
+. Move the release the manual's examples and `Published.snippet` fetch as
    `roc-stable`, so that a reader's first project downloads one archive for
    both the compiler `blueprint` uses and the one its scripts run on.
-. Set the hash of `rocGlueSpec` in `flake.nix` to that of the nightly's
+. Set the hash of `rocGlueSpec` in `flake.nix` to that of the release's
    source archive, which `nix build .#roc-glue-spec` reports, and run
    `scripts/check_glue.roc --update`. Commit the bindings it changes together
    with whatever the host needs to build against them.
@@ -32,51 +32,51 @@ To move the product compiler:
 
 A project has no lock until its `Blueprint.roc` has been read, so the digest
 of the compiler that reads it cannot come from one. `blueprint` carries it:
-`compilers` in `blueprint-cli/Bootstrap.roc` holds, for the nightly in
+`compilers` in `blueprint-cli/Bootstrap.roc` holds, for the release in
 `blueprint-cli/compiler-version` and each system `blueprint` runs on, the
-URL of the compiler archive in roc-lang/nightlies, its SHA-256, its size, its
+URL of the compiler archive in roc-lang/roc, its SHA-256, its size, its
 format and the path of `roc` inside it.
 
 [cols="2,3",options="header"]
 |===
 | System
-| Archive of the nightly
+| Archive of the release
 
 | `x86_64-linux`
-| `roc_nightly-linux_x86_64-<date>-<commit>.tar.gz`
+| `roc-linux_x86_64-<version>.tar.gz`
 
 | `aarch64-linux`
-| `roc_nightly-linux_arm64-<date>-<commit>.tar.gz`
+| `roc-linux_arm64-<version>.tar.gz`
 
 | `aarch64-darwin`
-| `roc_nightly-macos_apple_silicon-<date>-<commit>.tar.gz`
+| `roc-macos_apple_silicon-<version>.tar.gz`
 
 | `x86_64-darwin`
-| `roc_nightly-macos_x86_64-<date>-<commit>.tar.gz`
+| `roc-macos_x86_64-<version>.tar.gz`
 
 | `x86_64-windows`
-| `roc_nightly-windows_x86_64-<date>-<commit>.zip`
+| `roc-windows_x86_64-<version>.zip`
 |===
 
-`gh release view <tag> --repo roc-lang/nightlies --json assets` reports each
+`gh release view <tag> --repo roc-lang/roc --json assets` reports each
 asset's `digest` and `size`. The entries are data and nothing else: no rule
 derives a URL. `scripts/test.roc static` fails until every system `blueprint`
-runs on has an entry of the nightly in `compiler-version`.
+runs on has an entry of the release in `compiler-version`.
 
 With `ROC` unset and no matching `roc` on `PATH`, `blueprint` installs its
 system's embedded archive into the per-user store and checks it against the
 entry before using it; it starts no provider to read a `Blueprint.roc`. The entry
-names the same download as `Recipes.roc_nightly` of that tag, so a project
-that fetches that nightly as `roc-stable` holds it once, and
+names the same download as `Recipes.roc_release` of that version, so a project
+that fetches that release as `roc-stable` holds it once, and
 `blueprint update` records its digest from the store without a second
 download.
 
 To move the scripts' compiler, change `rocStableTag` in `flake.nix` and the
 `roc: "<tag>"` field in the header of each `scripts/*.roc` to the same tag;
 `scripts/test.roc static` names any script that differs. Move the basic-cli
-release in those headers too if the nightly needs a newer one. A compiler
+release in those headers too if the release needs a newer one. A compiler
 other than the one a header names refuses the script, and `roc fmt` rewrites
-the field to the nightly that runs it, so the scripts are formatted with
+the field to the compiler that runs it, so the scripts are formatted with
 `roc-stable fmt scripts`.
 `scripts/smoke_binary.roc` and `scripts/stubs/tool.roc` are the exceptions:
 the product compiler builds them, so their headers must suit both compilers
@@ -87,8 +87,7 @@ The required checks are listed under
 the workflows when changing CI.
 
 The product and maintenance scripts use basic-cli 0.29.0. The product
-compiler is `nightly-2026-12-14-4c927cf`, and the maintenance compiler is
-`nightly-2026-11-25-d5a4f1e`. Fuzz targets use roc-fuzz 0.7.0.
+and maintenance compilers are both Roc 0.1.0. Fuzz targets use roc-fuzz 0.7.0.
 
 The complete suite requires x86_64 Linux and a running Nix daemon; the
 development shell supplies the rest. `zig build` builds the platform host for
@@ -111,8 +110,8 @@ artifact-bound SBOM sidecars: SPDX 3.0.1 (`.spdx.json`), SPDX 2.3
 pull request runs the same workflow as a dry run, under the version
 `0.0.1-dry-run`, which is never published.
 
-. In one pull request, move the product compiler to the latest official Roc
-  nightly using the steps above. Resolve any compatibility failures and run
+. In one pull request, move the product compiler to the latest numbered Roc
+  release using the steps above. Resolve any compatibility failures and run
   the complete suite, including native and Nix-free checks on all five
   released systems. Set `version` in `blueprint-cli/main.roc` and
   `flake.nix` to the release, and write its notes (see
@@ -132,7 +131,7 @@ validate::
 Requires the default branch, then `scripts/check_version.roc request`
 requires a well-formed version, its notes, that no tag or release of it
 exists, that it is the version the CLI and the flake report, and that the
-product compiler pin names the latest official nightly.
+product compiler pin names the latest numbered Roc release.
 
 build::
 Cross-builds the product CLI and SBOM tool binaries (`scripts/build_release.roc`), builds the smoke and archive-test controllers
@@ -163,8 +162,8 @@ runs no script of the repository. It attests the tested assets and verifies
 the source and workflow identity of all five native binaries, retaining the
 attestation bundle as a release asset. It creates a draft release at the tested
 commit, uploads every asset, downloads each back and compares it with the
-tested file, and only then publishes. It rechecks the latest nightly before
-publication. If a newer nightly appeared during the build, the job fails
+tested file, and only then publishes. It rechecks the latest Roc release before
+publication. If a newer one appeared during the build, the job fails
 and leaves the draft unpublished: update the compiler pin and repeat the
 tests before releasing. It does not run on a pull request.
 
@@ -178,19 +177,19 @@ deliberately no Roc, so `build_release.roc` also cross-builds
 (`dist/smoke-<system> dist/blueprint-<system>`).
 The project the smoke test writes pins what it resolves: packages at the
 nixpkgs revision in `fixtures/consumer/inputs.lock`, the overlay at the
-roc-overlay revision in `flake.lock` and the compiler at the nightly in
-`blueprint-cli/compiler-version`, all compiled into the smoke program. A
+roc-overlay revision in `flake.lock` and the compiler at the release in
+`fixtures/roc-inputs.lock.json`, all compiled into the smoke program. A
 release therefore does not depend on what moved upstream that day.
 `.github/workflows/floating.yml` runs the same test weekly with `--floating`,
 which resolves what a new user's project would: a branch of nixpkgs, the
-overlay's default branch and its newest nightly.
+overlay's default branch and its latest stable compiler.
 With `--no-nix` the same program writes a project that takes nothing from
 Nix and requires a machine that has none; the `no-nix` job of `ci.yml` runs
 it on all five released systems (see
 xref:contributing.adoc#the-job-with-no-nix[The job with no Nix]).
 
 `build_release.roc` takes its compiler from the flake: `nix build .#roc-cross`
-is the x86_64 Linux compiler archive of the nightly in
+is the x86_64 Linux compiler archive of the release in
 `blueprint-cli/compiler-version` with the
 `darwin/` sysroot of the Apple Silicon archive beside it, which Roc needs to
 link macOS programs. Both are fetched by the URL and hash the locked
@@ -223,7 +222,7 @@ The file opens with `= roc-blueprint X.Y.Z` and names the bundles as
 `{platform-url}` and `{core-url}`, because the URLs hold hashes that do not
 exist until the release builds them. `scripts/release_notes.roc X.Y.Z
 dist/notes.md` renders the notes as the release body with the real URLs, and
-adds what the release was built from: the Roc nightly and the Zig version, the
+adds what the release was built from: the Roc release and the Zig version, the
 roc-overlay revision and the hashes of the two official compiler archives,
 the flake's nixpkgs revision, the core bundle, the standalone SBOM tool as
 the `blueprint-sbom-<system>-<version>` binaries (the recommended way for CI to run

@@ -10,7 +10,7 @@ import Script
 ##
 ## The specification `roc glue` runs is not in the compiler archive. The flake
 ## package `roc-glue-spec` takes it from the source archive of the same
-## nightly, by hash.
+## release, by hash.
 Glue := [].{
 
 	## The flake package holding the specification, and the file in it.

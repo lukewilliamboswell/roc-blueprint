@@ -119,11 +119,10 @@ In GitHub Actions, the
 https://lukewilliamboswell.github.io/roc-automation/actions.html#setup-blueprint[`setup-blueprint`]
 action installs Nix and a release's binary and checks its sum.
 
-Loading a configuration runs one exact Roc nightly. The binary uses a `roc` on
-`PATH` when it is that nightly, and otherwise downloads it from its release,
-checks it against a digest the binary records, and keeps it in its store of
-downloads. Set `ROC` to choose the executable yourself; it must be that same
-nightly.
+Loading a configuration runs one exact Roc release. The binary uses a `roc` on
+`PATH` when it is that release, and otherwise installs the copy it embeds
+into its store of downloads, checked against a digest the binary records. Set `ROC` to choose the executable yourself; it must be that same
+release.
 
 == Write a first Blueprint.roc
 
@@ -137,8 +136,8 @@ two are built and tested together.
 
 The file declares one environment, `dev`. It has two commands:
 
-* `roc-stable` is *fetched*: `Recipes.roc_nightly` says where that Roc
-  nightly is downloaded from on each system, and `Blueprint.lock` will hold
+* `roc-stable` is *fetched*: `Recipes.roc_release` says where that Roc
+  release is downloaded from on each system, and `Blueprint.lock` will hold
   the digest of each download.
 * `git` is *expected*: the machine must already have it. `blueprint` checks
   for it and installs nothing.

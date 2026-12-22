@@ -89,7 +89,7 @@ SmokeBinary := [].{
 	no_nix_roc : Str, Str -> Str
 	no_nix_roc = |platform_path, tag| {
 		# Compile and link from source: the cached path fails on Windows
-		# (roc-lang/roc#12429) and arm64 Linux with the pinned nightly.
+		# (roc-lang/roc#12429) and arm64 Linux with some compilers.
 		Str.join_with(
 			[
 				"app [config] { pf: platform \"${platform_path}\" }",
@@ -100,7 +100,7 @@ SmokeBinary := [].{
 				"	Name(\"smoke\"),",
 				"	Systems([\"x86_64-linux\", \"aarch64-linux\", \"aarch64-darwin\", \"x86_64-darwin\", \"x86_64-windows\"]),",
 				"	Environment(\"dev\", [",
-				"		Programs([Fetch(\"roc-stable\", Recipes.roc_nightly(\"${tag}\"))]),",
+				"		Programs([Fetch(\"roc-stable\", Recipes.roc_release(\"${tag}\"))]),",
 				"		Expect([\"git\"]),",
 				"		RocPackages([${Str.join_with(roc_packages.map(|url| "\"${url}\""), ", ")}]),",
 				"	]),",
@@ -147,7 +147,7 @@ SmokeBinary := [].{
 	References : { source : Str, overlay : Str, compiler : Str }
 
 	floating : References
-	floating = { source: "github:NixOS/nixpkgs/nixos-unstable", overlay: "github:roc-lang/roc-overlay", compiler: "rocpkgs.nightly" }
+	floating = { source: "github:NixOS/nixpkgs/nixos-unstable", overlay: "github:roc-lang/roc-overlay", compiler: "rocpkgs.stable" }
 
 	## The pins of the committed files, or which of them has none.
 	pinned : Try(References, [NoPin(Str)])
@@ -156,8 +156,8 @@ SmokeBinary := [].{
 	references : Str, Str, Str -> Try(References, [NoPin(Str)])
 	references = |packages_lock, overlay_lock, version| {
 		tag = version.split_on("\n").first() ?? ""
-		if !tag.starts_with("nightly-") {
-			return Err(NoPin("blueprint-cli/compiler-version"))
+		if !tag.starts_with("roc_") {
+			return Err(NoPin("fixtures/roc-inputs.lock.json"))
 		}
 		Ok({
 			source: FlakeLock.ref(FlakeLock.locked(packages_lock, "nixpkgs").map_err(|_| NoPin("fixtures/consumer/inputs.lock"))?),
@@ -183,7 +183,7 @@ SmokeBinary := [].{
 					"	Input(\"roc\", \"${inputs.overlay}\"),",
 					"	Environment(\"dev\", [Tools([\"default#git\"]), Overlays([\"roc\"]), Command(\"roc-stable\", \"default#${inputs.compiler}\")]),",
 					"	Shell(\"default\", [Use(\"dev\")]),",
-					"	Environment(\"compiler-probe\", [Programs([Fetch(\"roc-stable\", Recipes.roc_nightly(\"${roc_version.trim()}\"))])]),",
+					"	Environment(\"compiler-probe\", [Programs([Fetch(\"roc-stable\", Recipes.roc_release(\"${roc_version.trim()}\"))])]),",
 					"	Task(\"roc-version\", [Use(\"compiler-probe\"), Run([\"roc-stable\", \"version\"])]),",
 					"	Task(\"git\", [Use(\"dev\"), Run([\"git\", \"--version\"])]),",
 					"	Task(\"script\", [Use(\"dev\"), Run([\"./hello.roc\"])]),",
@@ -422,34 +422,34 @@ without_nix! = |project, binary, before| {
 expect SmokeBinary.is_python("python3") and SmokeBinary.is_python("/tmp/work/no-python/python3")
 expect !SmokeBinary.is_python("smoke-x86_64-linux") and !SmokeBinary.is_python("dist/smoke-aarch64-darwin") and !SmokeBinary.is_python("")
 # The floating project is what a new user's holds: a branch of nixpkgs, the
-# overlay's default branch and its newest nightly.
+# overlay's default branch and its latest stable compiler.
 expect SmokeBinary.blueprint_roc("../pf/main.roc", SmokeBinary.floating).starts_with("app [config] { pf: platform \"../pf/main.roc\" }\n\nimport pf.Recipes\n\nconfig = [\n\tName(\"smoke\"),\n\tPackages(\"default\", From(NixPackages(\"github:NixOS/nixpkgs/nixos-unstable\"))),\n\tInput(\"roc\", \"github:roc-lang/roc-overlay\"),\n")
-expect SmokeBinary.blueprint_roc("../pf/main.roc", SmokeBinary.floating).contains("Command(\"roc-stable\", \"default#rocpkgs.nightly\")")
+expect SmokeBinary.blueprint_roc("../pf/main.roc", SmokeBinary.floating).contains("Command(\"roc-stable\", \"default#rocpkgs.stable\")")
 
 sample_pins : SmokeBinary.References
-sample_pins = { source: "github:NixOS/nixpkgs/abc", overlay: "github:roc-lang/roc-overlay/def", compiler: "rocpkgs.nightly-2026-10-28-bad769b" }
+sample_pins = { source: "github:NixOS/nixpkgs/abc", overlay: "github:roc-lang/roc-overlay/def", compiler: "rocpkgs.roc_0_2_0" }
 
 # The pinned project names a revision or tag for everything it resolves.
 expect SmokeBinary.blueprint_roc("../pf/main.roc", sample_pins).contains("\tName(\"smoke\"),\n\tPackages(\"default\", From(NixPackages(\"github:NixOS/nixpkgs/abc\"))),\n\tInput(\"roc\", \"github:roc-lang/roc-overlay/def\"),\n")
-expect SmokeBinary.blueprint_roc("../pf/main.roc", sample_pins).contains("Command(\"roc-stable\", \"default#rocpkgs.nightly-2026-10-28-bad769b\")")
+expect SmokeBinary.blueprint_roc("../pf/main.roc", sample_pins).contains("Command(\"roc-stable\", \"default#rocpkgs.roc_0_2_0\")")
 
 lock_sample : Str, Str, Str -> Str
 lock_sample = |node, repo, rev| "{\n  \"nodes\": {\n    \"${node}\": {\n      \"locked\": {\n        \"narHash\": \"sha256-AAAA\",\n        \"owner\": \"o\",\n        \"repo\": \"${repo}\",\n        \"rev\": \"${rev}\",\n        \"type\": \"github\"\n      }\n    }\n  }\n}\n"
 
-expect SmokeBinary.references(lock_sample("nixpkgs", "nixpkgs", "abc"), lock_sample("roc-overlay", "roc-overlay", "def"), "nightly-1\n") == Ok({ source: "github:o/nixpkgs/abc", overlay: "github:o/roc-overlay/def", compiler: "rocpkgs.nightly-1" })
+expect SmokeBinary.references(lock_sample("nixpkgs", "nixpkgs", "abc"), lock_sample("roc-overlay", "roc-overlay", "def"), "roc_0_2_0\n") == Ok({ source: "github:o/nixpkgs/abc", overlay: "github:o/roc-overlay/def", compiler: "rocpkgs.roc_0_2_0" })
 
 # A file without its pin is named; nothing falls back to a floating reference.
-expect SmokeBinary.references("{}", lock_sample("roc-overlay", "roc-overlay", "def"), "nightly-1\n") == Err(NoPin("fixtures/consumer/inputs.lock"))
-expect SmokeBinary.references(lock_sample("nixpkgs", "nixpkgs", "abc"), lock_sample("nixpkgs", "nixpkgs", "abc"), "nightly-1\n") == Err(NoPin("flake.lock"))
-expect SmokeBinary.references(lock_sample("nixpkgs", "nixpkgs", "abc"), lock_sample("roc-overlay", "roc-overlay", "def"), "\n") == Err(NoPin("blueprint-cli/compiler-version"))
+expect SmokeBinary.references("{}", lock_sample("roc-overlay", "roc-overlay", "def"), "roc_0_2_0\n") == Err(NoPin("fixtures/consumer/inputs.lock"))
+expect SmokeBinary.references(lock_sample("nixpkgs", "nixpkgs", "abc"), lock_sample("nixpkgs", "nixpkgs", "abc"), "roc_0_2_0\n") == Err(NoPin("flake.lock"))
+expect SmokeBinary.references(lock_sample("nixpkgs", "nixpkgs", "abc"), lock_sample("roc-overlay", "roc-overlay", "def"), "\n") == Err(NoPin("fixtures/roc-inputs.lock.json"))
 
-# The committed files hold all three pins, each a full revision or a nightly tag.
+# The committed files hold all three pins, each a full revision or a numbered release.
 expect SmokeBinary.resolved(Floating) == Ok(SmokeBinary.floating)
 expect match SmokeBinary.resolved(Pinned) {
 	Ok(pins) =>
 		pins.source.starts_with("github:NixOS/nixpkgs/") and pins.source.to_utf8().len() == 61
 			and pins.overlay.starts_with("github:roc-lang/roc-overlay/") and pins.overlay.to_utf8().len() == 68
-			and pins.compiler.starts_with("rocpkgs.nightly-2")
+			and pins.compiler.starts_with("rocpkgs.roc_")
 	Err(_) => False
 }
 expect SmokeBinary.is_script_host("/home/me/.cache/roc/nightly/tmp/G7Edog/smoke_binary.roc") and !SmokeBinary.is_script_host("/repo/dist/smoke-x86_64-linux")
@@ -462,8 +462,8 @@ expect [[], ["--floating"], ["--no-nix"], ["--pinned", "blueprint"], ["blueprint
 # The Nix-free project names no package source, overlay or tool of one: its
 # compiler is a fetched program and git is the machine's.
 expect {
-	text = SmokeBinary.no_nix_roc("../pf/main.roc", "nightly-2026-10-28-bad769b")
-	text.starts_with("app [config] { pf: platform \"../pf/main.roc\" }\n\nimport pf.Recipes\n\nconfig = [\n\tName(\"smoke\"),\n\tSystems([\"x86_64-linux\", \"aarch64-linux\", \"aarch64-darwin\", \"x86_64-darwin\", \"x86_64-windows\"]),\n\tEnvironment(\"dev\", [\n\t\tPrograms([Fetch(\"roc-stable\", Recipes.roc_nightly(\"nightly-2026-10-28-bad769b\"))]),\n\t\tExpect([\"git\"]),\n\t\tRocPackages([\"https://github.com/roc-lang/basic-cli/")
+	text = SmokeBinary.no_nix_roc("../pf/main.roc", "0.2.0")
+	text.starts_with("app [config] { pf: platform \"../pf/main.roc\" }\n\nimport pf.Recipes\n\nconfig = [\n\tName(\"smoke\"),\n\tSystems([\"x86_64-linux\", \"aarch64-linux\", \"aarch64-darwin\", \"x86_64-darwin\", \"x86_64-windows\"]),\n\tEnvironment(\"dev\", [\n\t\tPrograms([Fetch(\"roc-stable\", Recipes.roc_release(\"0.2.0\"))]),\n\t\tExpect([\"git\"]),\n\t\tRocPackages([\"https://github.com/roc-lang/basic-cli/")
 		and ["NixPackages", "Input(", "Tools(", "Command(", "#"].all(|part| !text.contains(part))
 }
 expect SmokeBinary.linked_script.starts_with("#!/usr/bin/env roc-stable\napp [main!] { cli: platform \"https://github.com/roc-lang/basic-cli/releases/download/")

@@ -3,7 +3,7 @@ name: Floating inputs
 # CI and releases smoke-test each binary with every input pinned, so they
 # gate on this repository alone. A new user's project is not pinned: it takes
 # Blueprint's default package source, the roc-overlay's default branch and its
-# newest nightly. This runs the same smoke test in that floating form, weekly
+# latest stable compiler. This runs the same smoke test in that floating form, weekly
 # or on request, on the three released systems. A failure here means upstream
 # moved; it blocks nothing.
 on:

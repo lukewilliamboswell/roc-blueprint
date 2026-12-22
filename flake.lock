@@ -42,11 +42,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796129218,
-        "narHash": "sha256-rY3FRpkDqEW2c44lfwx+d/CsoHKBvwEf0akmkse48/A=",
+        "lastModified": 1796820604,
+        "narHash": "sha256-r37wXZPxaQlSgVhQImQZ/s+HDdm3Ntir2fJVZPVtagM=",
         "owner": "roc-lang",
         "repo": "roc-overlay",
-        "rev": "0d7d06b930d18c3cc229078bafc8fa056f821072",
+        "rev": "4c409a0d9126590596c13bcd00b03a6c1be66510",
         "type": "github"
       },
       "original": {

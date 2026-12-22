@@ -49,7 +49,7 @@ import "compiler-version" as compiler_version : Str
 import "compiler-archive" as compiler_archive : List(U8)
 
 version : Str
-version = "0.16.0-rc.1"
+version = "0.16.0"
 
 ## The providers a request may be planned with. This is the only reference to
 ## a concrete provider: everything else uses the Provider contract
@@ -1150,8 +1150,8 @@ fetch_programs! = |steps, lock_path| {
 source_is_embedded_compiler : Str, Str -> Bool
 source_is_embedded_compiler = |sha256, system| Bootstrap.compiler(compiler_version.trim(), system).map_ok(|program| program.sha256 == sha256) ?? False
 
-expect source_is_embedded_compiler("acce19cfba90ef5006ee3844acf28ecf04d670752ffcd8bd0385d5c61f8be43d", "x86_64-linux")
-expect !source_is_embedded_compiler("acce19cfba90ef5006ee3844acf28ecf04d670752ffcd8bd0385d5c61f8be43d", "aarch64-darwin")
+expect source_is_embedded_compiler("40f3e43f762dbf18597201739a6f645badcd05edbf9ea353805c5453a9336cfd", "x86_64-linux")
+expect !source_is_embedded_compiler("40f3e43f762dbf18597201739a6f645badcd05edbf9ea353805c5453a9336cfd", "aarch64-darwin")
 expect !source_is_embedded_compiler("different bytes", "x86_64-linux")
 
 ## One consumer-owned executor for standalone requests and workflow steps.
@@ -2251,7 +2251,7 @@ resolve! = |input_spec, names, ctx| {
 	# A release whose latest tag is the one already pinned needs nothing
 	# obtained: its downloads are the same, and while the lock holds an entry
 	# for each under the URLs the Spec gives, those entries stand. Checking
-	# for a new nightly then costs one question and no download.
+	# for a new release then costs one question and no download.
 	held_fetched = match before {
 		Held(found) => found.fetched
 		_ => []

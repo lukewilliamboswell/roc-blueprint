@@ -213,7 +213,7 @@ Scenarios := [].{
 							"	Packages(\"default\", From(NixPackages(\"${packages_ref}\"))),",
 							"	Input(\"roc\", \"${overlay_ref}\"),",
 							"	Environment(\"base\", [Command(\"greet\", \"default#hello\")]),",
-							"	Environment(\"dev\", [Extend(\"base\"), Overlays([\"roc\"]), Command(\"roc-stable\", \"default#rocpkgs.nightly\")]),",
+							"	Environment(\"dev\", [Extend(\"base\"), Overlays([\"roc\"]), Command(\"roc-stable\", \"default#rocpkgs.stable\")]),",
 							"	Shell(\"default\", [Use(\"dev\")]),",
 							"	Task(\"greet\", [Use(\"dev\"), Run([\"greet\"])]),",
 							"	Task(\"version\", [Use(\"dev\"), Run([\"roc-stable\", \"version\"])]),",
