@@ -3,7 +3,7 @@ app [target] {
 	core: "../../main.roc",
 	entropy: "../entropy.roc",
 	nix: "../../../blueprint-nix/main.roc",
-	pf: platform "https://github.com/lukewilliamboswell/roc-star/releases/download/0.11.0/CYVGuRE8tBu5sCEK7mb8oXMksFtoehJiGtaqVx4FagCc.tar.zst",
+	pf: platform "https://github.com/lukewilliamboswell/roc-star/releases/download/0.12.1/CjMze4KByNnYZDSbv1N3NyGWAbbuMA4mJExQ7mLUuLQ9.tar.zst",
 }
 
 import pf.Fuzz

@@ -33,6 +33,7 @@ blueprint-cli/           the blueprint CLI (basic-cli + weaver), which executes 
   Bootstrap.roc          identity of the compiler archive embedded in each CLI
   compilers.roc          Bootstrap and StoreRecord as a package for build tooling and tests
   Published.roc          what a release publishes as the digest of an asset, asked by update
+  Executable.roc         the blueprint executable of the release a Blueprint.roc uses, as the lock holds it
 fixtures/consumer/       independent consumer of the Spec and Nix packages
 fixtures/overlays/       overlay flakes for scripts/test_scenarios.roc
 examples/all-settings/   environments, sources, scoped overlays, tasks and Raw
@@ -338,7 +339,9 @@ or flag redirects the question. Through it a digest computed here is compared
 with a published one, another system's is recorded unfetched, a published
 digest that differs stops the update, a question that is refused or answered
 with something else leaves every digest computed and says so once, and a
-download missing for one system says how to declare that.
+download missing for one system says how to declare that. The same seam
+serves the `blueprint` executable: a `Blueprint.roc` whose platform URL is a
+loopback release asset of `lukewilliamboswell/roc-blueprint` uses that release.
 It ends with `blueprint requirements`, asked with no `nix`, no lock, an empty
 store and no server: the report is the same, a declared and unused Nix source
 requires no provider, and nothing is written.

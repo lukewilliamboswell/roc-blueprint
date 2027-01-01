@@ -123,6 +123,13 @@ and the length of the download, and in `obtained` whether the digest was
 `Computed` from the downloaded bytes, `Published` by the release that serves
 them, `Both`, or `Unstated`.
 
+`blueprint` holds entries of the same form for the `blueprint` executable of
+the release whose platform `Blueprint.roc` uses, one per declared System that
+has one. They are for whatever installs `blueprint`; no request runs them. The
+Spec does not name its platform's release, so `blueprint check` compares them
+with the source of `Blueprint.roc`, and no other command finds them stale. A
+lock that holds any is format 2.2.
+
 Only explicit update changes pins. Ordinary requests validate freshness and
 verify selected materialization without rewriting authority. Local sources use
 project-relative declarations and checked tree digests rather than checkout

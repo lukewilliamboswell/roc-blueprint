@@ -38,10 +38,10 @@ absent or invalid.
 | List tasks and their environments
 
 | `blueprint update`
-| Write `Blueprint.lock`: the digest of every fetched program on every declared system, and the pins of package sources, inputs and build sources. See <<what-update-needs-and-records>>
+| Write `Blueprint.lock`: the digest of every fetched program and of the release's own `blueprint` executable on every declared system, and the pins of package sources, inputs and build sources. See <<what-update-needs-and-records>>
 
 | `blueprint update NAME...`
-| Update only the named package sources, inputs, build sources and fetched programs, keeping everything else of a lock that is current for `Blueprint.roc`. Local `path:` inputs are read again either way. A named program is resolved again whether or not its URLs changed
+| Update only the named package sources, inputs, build sources and fetched programs, keeping everything else of a lock that is current for `Blueprint.roc`. Local `path:` inputs are read again either way. A named program is resolved again whether or not its URLs changed. `blueprint` names the executable of the release `Blueprint.roc` uses; see <<the-blueprint-executable>>
 
 | `blueprint requirements [--json] [TASK...]`
 | Say what the named tasks need, or every task: a provider, fetched programs, tools of the machine. See <<what-tasks-need>>
@@ -56,7 +56,7 @@ absent or invalid.
 | Remove the downloads this project used that `Blueprint.lock` and `Blueprint.roc` no longer pin, sparing what another project used; `--keep N` also keeps the N most recently used earlier downloads of each program. See <<prune-the-store>>
 
 | `blueprint check`
-| Run the compiler check and validate all shell/task/build environments and executor declarations without requiring a lock
+| Run the compiler check and validate all shell/task/build environments and executor declarations. Needs no lock; when there is one, it must hold the `blueprint` executable of the release and systems `Blueprint.roc` names. See <<the-blueprint-executable>>
 
 | `blueprint spec` / `blueprint flake`
 | Print the Spec or the generated flake
@@ -254,8 +254,8 @@ xref:lock-snapshot.adoc#choose-the-authority-or-its-public-projection[Choose the
 for when to use each interface and the projection's compatibility boundary.
 
 Names select package sources, inputs, overlays, build sources, or fetched
-programs. With no names, every entry is included. A program name selects all
-its systems. Unknown names, unreadable locks, unsupported lock major versions
+programs, and `blueprint` its own executable. With no names, every entry is
+included. A program name selects all its systems. Unknown names, unreadable locks, unsupported lock major versions
 and inconsistent provider pins fail with nonzero status and no report on
 stdout. Diagnostics go to stderr. Output order follows the lock; use the
 per-entry identity when fingerprinting a dependency, rather than the output
@@ -294,7 +294,8 @@ check `format`, accept extra fields and treat ordering as insignificant.
       }
     }
   },
-  "fetched": []
+  "fetched": [],
+  "blueprint": []
 }
 ----
 
@@ -323,6 +324,9 @@ check `format`, accept extra fields and treat ordering as insignificant.
 
 | `fetched`
 | Array of program entries. Each has string `name`, `system`, `sha256`, `content_identity`, array of string `urls`, integer `size` (download bytes), string `obtained` (`computed`, `published`, `both`, or `unstated`), array of string `served` and string `witness`. `served` lists the hosts that served the bytes `blueprint update` hashed, after any redirect, sorted; it is empty when nothing was downloaded, as for a digest that was only published. `witness` is the address a published digest was read from, such as the GitHub releases API address of the release, and is empty when the digest was only computed. `content_identity` is `sha256:` followed by the download hash. URL or provenance changes do not change byte identity.
+
+| `blueprint`
+| Array of the `blueprint` executables the lock holds, one for each system, in the form of `fetched`. Empty when `Blueprint.roc` uses no roc-blueprint release. See <<the-blueprint-executable>>.
 |===
 
 An external producer can save a named pin without parsing Blueprint's lock:
@@ -507,6 +511,38 @@ from the published one stops the update, and nothing is written. For another
 system the published digest is recorded and nothing is downloaded; an asset
 with no published digest, or a URL that is not a release asset, is downloaded
 and hashed instead.
+
+[#the-blueprint-executable]
+=== The blueprint executable
+
+A machine that has no `blueprint` yet, such as a CI runner, must install the
+release `Blueprint.roc` uses before it can run anything. When the platform in
+`Blueprint.roc` is a roc-blueprint release, 0.15.0 or later, the lock also
+holds that release's executable for each declared system that has one: its
+URL, SHA-256 and length, recorded as for a fetched program. An installer can
+then check its download against a digest reviewed in the same repository:
+
+[source,sh]
+----
+blueprint lock show blueprint
+----
+
+`blueprint update` takes these digests from what the release publishes and
+downloads nothing. Each is `Published`; when the running `blueprint` is itself
+the published file for its system, it hashes that file too and records `Both`.
+
+Changing the release in `Blueprint.roc`, or its `Systems`, leaves the lock
+behind. `blueprint check` then fails and names the systems:
+
+[source]
+----
+blueprint: Blueprint.lock does not hold the blueprint executable of the release Blueprint.roc uses for x86_64-windows; run blueprint update blueprint
+----
+
+`blueprint update blueprint` brings these entries up to date and keeps every
+other pin. In a project that fetches a program of its own named `blueprint`,
+it updates both. List every system that CI runs on in `Systems`: the default
+list has no `x86_64-windows`.
 
 === When the release cannot be asked
 

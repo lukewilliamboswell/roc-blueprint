@@ -60,7 +60,8 @@ Sidecar := [].{
 				}
 			}
 		}
-		if ids.any(|id| !$reached.contains(id)) {
+		reached = $reached
+		if ids.any(|id| !reached.contains(id)) {
 			return Err("disconnected component")
 		}
 		evidence = match document.evidence {

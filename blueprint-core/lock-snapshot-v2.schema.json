@@ -27,6 +27,14 @@
       "items": {
         "$ref": "#/$defs/fetched"
       }
+    },
+    "blueprint": {
+      "description": "The blueprint executable the lock records for each system; absent from reports written before Blueprint 0.17.0.",
+      "type": "array",
+      "maxItems": 4096,
+      "items": {
+        "$ref": "#/$defs/fetched"
+      }
     }
   },
   "additionalProperties": true,

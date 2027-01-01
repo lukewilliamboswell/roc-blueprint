@@ -21,7 +21,7 @@ import StubTool
 ## how to behave from the `STUB_*` variables below.
 ##
 ##   roc-record  record the arguments, then run `STUB_REAL_ROC` with them
-##   roc-wire    `version` prints `STUB_ROC_VERSION`; `Blueprint.roc` prints `./wire.scm`
+##   roc-wire    `version` prints `STUB_ROC_VERSION`; `Blueprint.roc` prints `./wire.scm`; `check` of it succeeds
 ##   roc-probe   record; `version` prints `STUB_PROBE_VERSION`, exits `STUB_PROBE_STATUS`
 ##   roc-stable  record, then print the arguments on one line; with
 ##               `STUB_SHOW_EXE`, first print the file this process is, links
@@ -88,6 +88,7 @@ act! = |role, args| {
 			match argv {
 				["version"] => written!(variable!("STUB_ROC_VERSION")?)
 				["--no-cache", "Blueprint.roc"] => written!(Path.read_utf8!(Path.utf8("wire.scm")).map_err(|_| "cannot read ./wire.scm")?)
+				["check", "--no-cache", "Blueprint.roc"] => Ok(0)
 				_ => Err("unexpected compiler arguments: ${Str.inspect(argv)}")
 			}
 

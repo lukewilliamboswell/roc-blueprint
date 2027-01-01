@@ -117,7 +117,7 @@
           # Released native documentation renderer, compatible with the reviewed
           # shared build-docs action. Never
           # patch its bytes: these hashes identify the published executables.
-          rocDocsVersion = "0.14.0";
+          rocDocsVersion = "0.16.0";
           rocDocsHashes = {
             "x86_64-linux" = "sha256-wCbUxK3t/9CBnQ1rebgUdyz5Wv3khLgX6CYkqQ6hB2U=";
             "aarch64-linux" = "sha256-7dPOrMiSiPFIg6nQxbK9pEVUNJqNDCiWh2Vzxc5tY1Q=";
@@ -158,12 +158,12 @@
           # up as "package download failed" in `nix build .#blueprint`.
           rocPackages = [
             {
-              url = "https://github.com/roc-lang/unicode/releases/download/4.3.3/AJfFMmhvmbgn7THAF1E1sofC3dZaVWPFmVV7GH8Bc7k7.tar.zst";
-              hash = "sha256-5L3ejepqvklShEw3t3ywGtwt+Njl9vG22LCRMp4n3Ks=";
+              url = "https://github.com/roc-lang/unicode/releases/download/4.4.1/7aDTnWAtMcnE4fwtFAbRDehuW4NTSBXZmQD73WdEMG4C.tar.zst";
+              hash = "sha256-xeHA38DtlXVdwEOjGnHxyvesiofbNPirTgiS3YLTnD8=";
             }
             {
-              url = "https://github.com/lukewilliamboswell/roc-parser/releases/download/8.0.0/QPjv6NUUjYwRwr35Xfj1pjfTLRMre7ZnWq2zyQpxs7M.tar.zst";
-              hash = "sha256-DhK0ArgvsdtmHA8PPzGa4Rw9r6kR8gvowLw7r+ndb9o=";
+              url = "https://github.com/lukewilliamboswell/roc-parser/releases/download/10.0.0/9aBn5scsUBbtojAT2c8n6wmHDuJCBMscWSL1JnbKfy4P.tar.zst";
+              hash = "sha256-2HQvZwMt30RoD/o/InwrsAnYqR2b0KIc7kcWV7R5pVQ=";
             }
             {
               url = "https://github.com/roc-lang/basic-cli/releases/download/0.29.0/9WyaGWRAjfxQYBS6Q1BkXR3F1mauDvLUzQDaQmLVAWWC.tar.zst";
@@ -200,7 +200,7 @@
 
           blueprint = pkgs.stdenv.mkDerivation {
             pname = "blueprint";
-            version = "0.16.0";
+            version = "0.17.0";
             src = lib.fileset.toSource {
               root = ./.;
               fileset = lib.fileset.unions [

@@ -29,7 +29,7 @@ CliProgramsTest := [].{
 	## removed afterwards.
 	run! : Path => Try({}, _)
 	run! = |repository| {
-		bench = CliHarness.open!(repository, "blueprint-programs-", ["roc-record", "nix"])?
+		bench = CliHarness.open!(repository, "blueprint-programs-", ["roc-record", "roc-wire", "nix"])?
 		result = served!(bench)
 		CliHarness.close!(bench)
 		result
@@ -1109,7 +1109,100 @@ updating! = |test, idle, given| {
 	input_named = command!(test, server, both, ["update", "default"], bare)?
 	CliHarness.check!(input_named.code == 1 and input_named.stderr.contains("  nix: Blueprint.roc declares the Nix source default, which Nix resolves") and locked!(both)?.text == after.text, "update of an input with no nix did not refuse (code ${input_named.code.to_str()}):\n${input_named.stderr}")?
 	CliHarness.same_calls!(CliHarness.calls!("${both}/nix-calls")?.map(|call| call.take_first(2)), [["flake", "update"]], "the provider calls after a program's update and a refused input's")?
-	Script.pass!("update with a Nix source: refused with no nix before any effect; with it, pins and digests share one lock; a program alone is then updated with no nix")
+	Script.pass!("update with a Nix source: refused with no nix before any effect; with it, pins and digests share one lock; a program alone is then updated with no nix")?
+	executables!(test, idle, given.page, page_sha, system, bare)
+}
+
+## The `blueprint` executable of the release whose platform Blueprint.roc
+## uses. The stub compiler prints the Spec, so that Blueprint.roc can name a
+## release the loopback server describes.
+executables! : Test, Serve, List(U8), Str, Str, List((Str, Str)) => Try({}, _)
+executables! = |test, idle, page, page_sha, system, bare| {
+	env = bare.concat([("ROC", "${test.bench.bin}/roc-wire"), ("STUB_ROC_VERSION", test.bench.roc_version)])
+	cwd = "${test.bench.work}/executables"
+	Path.create_dir!(Path.utf8(cwd))?
+	lock_file = Path.utf8("${cwd}/Blueprint.lock")
+	assets = |tag| "lukewilliamboswell/roc-blueprint/releases/download/${tag}"
+	declare! = |tag, systems| {
+		Path.write_utf8!(Path.utf8("${cwd}/Blueprint.roc"), CliProgramsTest.blueprint_roc(idle.url("${assets(tag)}/G2ve.tar.zst"), []))?
+		Path.write_utf8!(Path.utf8("${cwd}/wire.scm"), "((format ((major 3) (minor 0))) (name \"wire\") (requires ()) (systems (${Str.join_with(systems.map(|name| "\"${name}\""), " ")})) (environments (((name \"dev\") (parents ()) (tools ()) (overlays ())))))")
+	}
+	far = if (system == "x86_64-linux") "aarch64-linux" else "x86_64-linux"
+	far_sha = "ab".repeat(32)
+	own = Path.read_bytes!(Path.utf8(test.bench.blueprint))?
+	own_sha = Integrity.digest(own)
+	api = |tag| "repos/lukewilliamboswell/roc-blueprint/releases/tags/${tag}"
+	describing = |tag, host_sha| idle.with_route(
+		api(tag),
+		described([
+			{ name: "blueprint-${system}-${tag}", size: own.len(), sha256: host_sha },
+			{ name: "blueprint-${far}-${tag}", size: 11, sha256: far_sha },
+			{ name: "blueprint-x86_64-windows-${tag}.exe", size: 12, sha256: far_sha },
+		]).to_utf8(),
+	)
+	held! = || {
+		text = Path.read_utf8!(lock_file)?
+		match Lock.parse(text) {
+			Ok(lock) => Ok(lock.blueprint.map(|entry| (entry.system, entry.urls, entry.sha256, entry.obtained)))
+			Err(_) => Script.fail!("not a Lock:\n${text}")
+		}
+	}
+	url = |tag, name| [idle.url("${assets(tag)}/blueprint-${name}")]
+	check! = |what, status, said| {
+		outcome = command!(test, idle, cwd, ["check"], env)?
+		CliHarness.check!(outcome.code == status and "${outcome.stdout}${outcome.stderr}".contains(said), "check ${what} did not say ${Str.inspect(said)} and exit ${status.to_str()} (code ${outcome.code.to_str()}):\n${outcome.stdout}${outcome.stderr}")
+	}
+
+	# With no lock there is nothing to be behind. An update asks the release
+	# once and downloads nothing; the running executable is the published one
+	# here, so its own bytes are the second witness. A system with no
+	# executable has no entry.
+	declare!("0.17.0", [system, far, "riscv64-linux"])?
+	check!("with no lock", 0, "Blueprint.roc is valid")?
+	first = command!(test, describing("0.17.0", own_sha), cwd, ["update"], env)?
+	CliHarness.check!(
+		first.code == 0 and occurrences(first.stderr, "blueprint: asking ") == 1 and !first.stderr.contains("fetching")
+			and held!()? == [(system, url("0.17.0", "${system}-0.17.0"), own_sha, Both), (far, url("0.17.0", "${far}-0.17.0"), far_sha, Published)],
+		"update did not record the executables of the release Blueprint.roc uses (code ${first.code.to_str()}):\n${first.stderr}${Str.inspect(held!()?)}",
+	)?
+	check!("after update", 0, "Blueprint.roc is valid")?
+	written = Path.read_utf8!(lock_file)?
+	again = command!(test, idle, cwd, ["update"], env)?
+	CliHarness.check!(again.code == 0 and !again.stderr.contains("asking") and Path.read_utf8!(lock_file)? == written, "a second update asked again or changed the lock:\n${again.stderr}")?
+
+	# Another release, or another list of systems, fails check until an
+	# update; a build that is not the published file is no witness to it.
+	declare!("0.18.0", [system, far])?
+	check!("after the release changed", 1, "for ${system}, ${far}; run blueprint update blueprint")?
+	moved = command!(test, describing("0.18.0", page_sha), cwd, ["update", "blueprint"], env)?
+	CliHarness.check!(
+		moved.code == 0 and held!()? == [(system, url("0.18.0", "${system}-0.18.0"), page_sha, Published), (far, url("0.18.0", "${far}-0.18.0"), far_sha, Published)],
+		"update blueprint did not move the executables to the new release (code ${moved.code.to_str()}):\n${moved.stderr}",
+	)?
+	check!("after update blueprint", 0, "Blueprint.roc is valid")?
+	declare!("0.18.0", [system, "x86_64-windows"])?
+	check!("after a system was added", 1, "for x86_64-windows; run blueprint update blueprint")?
+	declare!("0.18.0", [system])?
+	check!("after a system was removed", 1, "no longer needs for ${far}; run blueprint update blueprint")?
+
+	# A lock from before the field holds none, and is behind like any other.
+	# A release that cannot be asked about is downloaded and hashed; one
+	# without the executable stops the update and leaves the lock alone.
+	old = "((format ((major 2) (minor 0))))\n"
+	Path.write_utf8!(lock_file, old)?
+	check!("with a lock from before executables", 1, "for ${system}; run blueprint update blueprint")?
+	absent = command!(test, idle, cwd, ["update"], env)?
+	CliHarness.check!(absent.code == 1 and absent.stderr.contains("could not download the blueprint executable for ${system}") and Path.read_utf8!(lock_file)? == old, "a release with no executable did not stop the update (code ${absent.code.to_str()}):\n${absent.stderr}")?
+	hashed = command!(test, idle.with_status(api("0.18.0"), "403 Forbidden").with_route("${assets("0.18.0")}/blueprint-${system}-0.18.0", page), cwd, ["update"], env)?
+	CliHarness.check!(hashed.code == 0 and held!()? == [(system, url("0.18.0", "${system}-0.18.0"), page_sha, Computed)], "a release that could not be asked about was not downloaded and hashed (code ${hashed.code.to_str()}):\n${hashed.stderr}")?
+
+	# A project that stops using a release drops its executables.
+	Path.write_utf8!(Path.utf8("${cwd}/Blueprint.roc"), CliProgramsTest.blueprint_roc("../platform/main.roc", []))?
+	check!("with a local platform", 1, "no longer needs for ${system}; run blueprint update blueprint")?
+	dropped = command!(test, idle, cwd, ["update", "blueprint"], env)?
+	CliHarness.check!(dropped.code == 0 and held!()? == [], "update did not drop the executables of a release no longer used (code ${dropped.code.to_str()}):\n${dropped.stderr}")?
+	check!("with a local platform after update", 0, "Blueprint.roc is valid")?
+	Script.pass!("blueprint executable: update records the one for each declared system from what the release publishes, hashing only this process's own file; check fails until it is current for the release and systems of Blueprint.roc; update blueprint moves or drops it")
 }
 
 ## The System a machine is, as `blueprint` names the one it runs on.

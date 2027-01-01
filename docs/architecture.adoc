@@ -122,7 +122,7 @@ artifact cache or infer a cache hit from a successful command.
 | Execution system | The operating system, architecture and platform on which an operation executes. `Systems` and `BLUEPRINT_TARGET` select it.
 | Artifact target | The platform an artifact runs on, when it differs from the execution system. Cross-compilation settings belong to the script.
 | Lock | Committed dependency authority: exact pins, declared resolution intent and the trust record of every download.
-| Trust record | For each fetched program and system: the declared URLs, the hosts that actually served the bytes, the digest, how it was obtained (computed, published, both) and the witness it was read from.
+| Trust record | For each fetched program, and the `blueprint` executable of the release in use, and system: the declared URLs, the hosts that actually served the bytes, the digest, how it was obtained (computed, published, both) and the witness it was read from.
 | Artifact | A produced or fetched file or tree. Its role is stated; a location alone does not identify its content.
 | Store | Disposable local materialization of pinned or produced content.
 | Host facts | Explicitly observed machine requirements that Blueprint does not supply or pin.
