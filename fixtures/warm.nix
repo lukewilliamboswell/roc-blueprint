@@ -20,6 +20,18 @@ let
       inherit (pin) url;
       narHash = pin.nar_hash;
     };
+  # The tools a build's runner is compiled with, taken from its own expression.
+  # Without them an offline build compiles the whole toolchain from source.
+  runner = (import ../blueprint-nix/Runner.nix {
+    inherit pkgs;
+    source = null;
+    compilerArchive = null;
+  }).overrideAttrs { buildPhase = ""; };
+  # What `fetchurl` downloads with; the URL is never fetched here.
+  download = pkgs.fetchurl {
+    url = "https://example.test/unused";
+    hash = pkgs.lib.fakeHash;
+  };
 in
 pkgs.linkFarm "blueprint-fixture-inputs" (
   [
@@ -35,11 +47,39 @@ pkgs.linkFarm "blueprint-fixture-inputs" (
       name = "shell";
       path = (pkgs.mkShell { packages = [ pkgs.coreutils ]; }).inputDerivation;
     }
+    # The tools `ReproducibleGates` declares; a build's PATH takes the `bin`
+    # output of each.
     {
-      name = "bash";
-      path = pkgs.bashInteractive;
+      name = "python3";
+      path = pkgs.python3;
+    }
+    {
+      name = "glibc";
+      path = pkgs.glibc;
+    }
+    {
+      name = "glibc-bin";
+      path = pkgs.lib.getBin pkgs.glibc;
+    }
+    {
+      name = "runner";
+      path = runner.inputDerivation;
+    }
+    {
+      name = "gzip";
+      path = pkgs.gzip;
+    }
+    {
+      name = "download";
+      path = download.inputDerivation;
     }
   ]
+  # `nix develop` realises every output Bash installs by default, its manual
+  # included, and compiles Bash if one is absent.
+  ++ map (output: {
+    name = "bash-${output}";
+    path = pkgs.bashInteractive.${output};
+  }) pkgs.bashInteractive.meta.outputsToInstall
   ++ builtins.genList (index: {
     name = "bundle-${toString index}";
     path = bundle (builtins.elemAt pins.bundles index);

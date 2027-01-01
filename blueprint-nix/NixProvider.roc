@@ -2825,6 +2825,7 @@ expect {
 	while $payload.to_utf8().len() < 1024 {
 		$payload = $payload.concat($payload)
 	}
+	payload = $payload
 	names = ["one", "two", "three", "four"]
 	project = TestData.project({
 		..TestData.workflow_data,
@@ -2833,7 +2834,7 @@ expect {
 			|name| {
 				..TestData.library,
 				name,
-				run: ["x", $payload],
+				run: ["x", payload],
 			},
 		),
 		workflows: [

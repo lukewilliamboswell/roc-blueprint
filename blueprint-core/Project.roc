@@ -949,14 +949,16 @@ Project :: [].{
 		# Inheritance as declared: a validated Spec has none left to follow.
 		while !$frontier.is_empty() and $depth < 128 {
 			parents = unique($frontier.fold([], |found, name| found.concat(spec.environments.find_first(|e| e.name == name).map_ok(|e| e.parents) ?? [])))
-			$frontier = parents.keep_if(|name| !$building.contains(name))
+			known = $building
+			$frontier = parents.keep_if(|name| !known.contains(name))
 			$building = $building.concat($frontier)
 			$depth = $depth + 1
 		}
+		building = $building
 		spec.build_sources.keep_if(
 			|source| {
 				bundled = spec.roc_packages.keep_if(|entry| entry.source == source.name)
-				bundled.is_empty() or bundled.any(|entry| $building.contains(entry.environment)) or spec.builds.any(|build| build.inputs.contains(source.name))
+				bundled.is_empty() or bundled.any(|entry| building.contains(entry.environment)) or spec.builds.any(|build| build.inputs.contains(source.name))
 			},
 		)
 	}

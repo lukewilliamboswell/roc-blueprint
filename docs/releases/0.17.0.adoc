@@ -1,0 +1,39 @@
+= roc-blueprint 0.17.0
+
+`Blueprint.lock` records the `blueprint` executable of the release your
+project uses, so CI can install it from a digest you reviewed.
+
+* Reviewed `blueprint` digests: `blueprint update` records the URL, SHA-256
+  and length of the release's `blueprint` executable for every system in
+  `Systems`. It asks GitHub once for what the release publishes and downloads
+  nothing.
+* `blueprint check` fails when `Blueprint.roc` names another release, or other
+  systems, than the executables in `Blueprint.lock`. A release you moved to
+  without updating the lock used to pass every local check and then fail in
+  CI. `blueprint update blueprint` updates these entries and no other pin.
+* `blueprint lock show` lists the executables, and `--json` reports them in a
+  new `blueprint` array. `LockSnapshot.executable` in the core package reads
+  them; `LockSnapshot` and `Lock` have a new `blueprint` field.
+* The platform and the core package also compile with the Roc nightly of
+  31 December 2026, which refuses a function that uses a `var` from outside it.
+
+== Upgrade
+
+Install the Blueprint binary from this release and use its platform in
+Blueprint.roc.
+
+[source,roc,snippet=unchecked]
+----
+app [config] { pf: platform "{platform-url}" }
+----
+
+Then run `blueprint update blueprint` and commit `Blueprint.lock`. Until you
+do, `blueprint check` fails in a project that has a lock. List every system
+your CI runs on in `Systems`; the default list has no `x86_64-windows`.
+
+A lock that holds these entries is format 2.2, which Blueprint 0.16.0 can
+still read. Running `blueprint update` with 0.16.0 drops them. The Spec format
+is unchanged.
+
+Use Roc 0.1.0 to compile consumers of the importable core
+package at `{core-url}`.

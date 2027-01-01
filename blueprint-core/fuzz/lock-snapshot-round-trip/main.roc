@@ -2,7 +2,7 @@
 app [target] {
 	core: "../../main.roc",
 	entropy: "../entropy.roc",
-	pf: platform "https://github.com/lukewilliamboswell/roc-star/releases/download/0.11.0/CYVGuRE8tBu5sCEK7mb8oXMksFtoehJiGtaqVx4FagCc.tar.zst",
+	pf: platform "https://github.com/lukewilliamboswell/roc-star/releases/download/0.12.1/CjMze4KByNnYZDSbv1N3NyGWAbbuMA4mJExQ7mLUuLQ9.tar.zst",
 }
 
 import pf.Fuzz
@@ -28,6 +28,11 @@ test = |snapshot|
 			for entry in snapshot.fetched {
 				if LockSnapshot.fetched_program(snapshot, entry.name, entry.system) != Ok(entry) {
 					crash "program lookup did not find ${entry.name}/${entry.system}"
+				}
+			}
+			for entry in snapshot.blueprint {
+				if LockSnapshot.executable(snapshot, entry.system) != Ok(entry) {
+					crash "executable lookup did not find ${entry.system}"
 				}
 			}
 			Fuzz.keep
@@ -142,10 +147,11 @@ fetched = Fuzz.map(
 
 snapshot_generator : Fuzz.Generator(LockSnapshot)
 snapshot_generator = Fuzz.map(
-	{ sources: Fuzz.list(source, 4), fetched: Fuzz.list(fetched, 4) }.Fuzz,
+	{ sources: Fuzz.list(source, 4), fetched: Fuzz.list(fetched, 4), blueprint: Fuzz.list(fetched, 2) }.Fuzz,
 	|r| LockSnapshot.{
 		sources: unique_by(r.sources, |entry| entry.name),
 		fetched: unique_by(r.fetched, |entry| { name: entry.name, system: entry.system }),
+		blueprint: unique_by(r.blueprint, |entry| entry.system),
 	},
 )
 

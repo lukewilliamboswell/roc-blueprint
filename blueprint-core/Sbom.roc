@@ -1403,10 +1403,11 @@ expand_import = |imported, target, binding| {
 		}
 		Sbom.validate_metadata(entry)?
 	}
+	shared = $shared
 	components = decoded.packages_.map(
 		|entry| {
 			found = normalized(entry)
-			kept = if ($shared.contains(entry.id)) { kept: { ..found.kept, identity: "" }, notes: found.notes.append("package URL ${found.kept.identity} is shared with another imported package") } else found
+			kept = if (shared.contains(entry.id)) { kept: { ..found.kept, identity: "" }, notes: found.notes.append("package URL ${found.kept.identity} is shared with another imported package") } else found
 			fallback = "${imported.namespace}#${entry.id}"
 			{ kind: kept.kept.kind, copyright: kept.kept.copyright, attribution: kept.kept.attribution, package_url: kept.kept.identity, source_refs: kept.kept.source_refs, id: map_id(entry.id), name: kept.kept.name, version: kept.kept.version, producer: kept.kept.supplier, download: kept.kept.download, license: kept.kept.license, license_url: kept.kept.license_url, sha256: kept.kept.sha256, identity: if (kept.kept.identity.is_empty()) fallback else kept.kept.identity, origin: "reviewed", target: imported.target, modified: Json.to_str({ format: "blueprint-import-v1", document: { namespace: imported.namespace, url: imported.url, sha256: imported.sha256 }, component: entry.id, modifications: upstream_modifications(entry), normalization: kept.notes }) }
 		},
@@ -1423,7 +1424,8 @@ expand_import = |imported, target, binding| {
 				$unified = $unified.append({ ..component, license_url: first.url, modified: "${component.modified}; terms location ${component.license_url} replaced by ${first.url}, which the document gave ${first.id} first" })
 			}
 			Err(_) => {
-				$terms = $terms.concat(custom.keep_if(|id| !$terms.any(|entry| entry.id == id)).map(|id| { id, url: component.license_url }))
+				known = $terms
+				$terms = known.concat(custom.keep_if(|id| !known.any(|entry| entry.id == id)).map(|id| { id, url: component.license_url }))
 				$unified = $unified.append(component)
 			}
 		}
@@ -1601,7 +1603,8 @@ containment = |edges| {
 			if $depth > 24 {
 				return Err("CycloneDX containment exceeds the supported nesting depth of 24")
 			}
-			$parent = contains.find_first(|other| other.to == $parent).map_ok(|other| other.from) ?? ""
+			child = $parent
+			$parent = contains.find_first(|other| other.to == child).map_ok(|other| other.from) ?? ""
 		}
 	}
 	Ok({})
@@ -1875,6 +1878,7 @@ read_bom = |tree| {
 		decoded = Json.parse(value)
 		$edges = $edges.append(decoded.map_err(|_| "a blueprint:relationship property is not a relationship")?)
 	}
+	candidate_ids = $candidate_ids
 	ids = $found.map(|entry| entry.id)
 	if ids.any(|id| id.is_empty()) or unique(ids).len() != ids.len() {
 		return Err("every CycloneDX component needs a unique bom-ref")
@@ -1885,7 +1889,7 @@ read_bom = |tree| {
 			ref = field_text(entry.tree, "bom-ref")
 			# The standard tree projects only visible endpoints. A hidden
 			# candidate parent still exists in canonical relationship evidence.
-			parents = unique($edges.keep_if(|edge| edge.relation == "contains" and edge.to == ref and (!modern or !$candidate_ids.contains(edge.from))).map(|edge| edge.from))
+			parents = unique($edges.keep_if(|edge| edge.relation == "contains" and edge.to == ref and (!modern or !candidate_ids.contains(edge.from))).map(|edge| edge.from))
 			stated = if (entry.parent.is_empty()) [] else [entry.parent]
 			if parents != stated {
 				return Err("the containment of ${ref} differs from its relationships")
@@ -1911,7 +1915,7 @@ read_bom = |tree| {
 		evidence_ : { coverage : List(Sbom.Coverage) }
 		evidence_ = Json.parse(only(metadata, "blueprint:evidence")?).map_err(|_| "coverage evidence needs component/aspect fields; migrate legacy records with empty strings for unaddressed evidence")?
 		_ = Sbom.validate_coverage(evidence_.coverage, ids, $edges)?
-		visible_ids = ids.drop_if(|id| $candidate_ids.contains(id))
+		visible_ids = ids.drop_if(|id| candidate_ids.contains(id))
 		expected_compositions = if (modern) visible_compositions(evidence_.coverage, visible_ids, !$candidate_ids.is_empty()) else coverage_compositions(evidence_.coverage)
 		if listed(tree, "compositions") != expected_compositions {
 			return Err("standard compositions differ from addressed coverage")
@@ -1925,7 +1929,7 @@ read_bom = |tree| {
 	for dependency in listed(tree, "dependencies") {
 		ref = field_text(dependency, "ref")
 		stated = listed(dependency, "dependsOn").map(|item| item.string() ?? "")
-		implied = unique($edges.keep_if(|edge| edge.from == ref and (!modern or !$candidate_ids.contains(edge.to)) and (edge.relation == "dependsOn" or (legacy and edge.relation == "contains"))).map(|edge| edge.to))
+		implied = unique($edges.keep_if(|edge| edge.from == ref and (!modern or !candidate_ids.contains(edge.to)) and (edge.relation == "dependsOn" or (legacy and edge.relation == "contains"))).map(|edge| edge.to))
 		if stated != implied {
 			return Err("the dependencies of ${ref} differ from its relationships")
 		}

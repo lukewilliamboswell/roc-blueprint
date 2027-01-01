@@ -5,7 +5,7 @@ import Provider
 import Value
 import JsonData
 
-LockSnapshot := { sources : List(Source), fetched : List(Fetched) }.{
+LockSnapshot := { sources : List(Source), fetched : List(Fetched), blueprint : List(Fetched) ?? [] }.{
 	is_eq : _
 
 	Source : { name : Str, provider : Str, ref : Str, rev : Str, digest : Str, content_identity : Str, digest_kind : [File, Tree, Unknown(Str)], flat_sha256 : [Absent, Present(Str)], metadata : JsonData }
@@ -24,6 +24,10 @@ LockSnapshot := { sources : List(Source), fetched : List(Fetched) }.{
 
 	fetched_program : LockSnapshot, Str, Str -> Try(Fetched, [MissingProgram({ name : Str, system : Str })])
 	fetched_program = |snapshot, name, system| snapshot.fetched.find_first(|entry| entry.name == name and entry.system == system).map_err(|_| MissingProgram({ name, system }))
+
+	## The `blueprint` executable the lock records for a system.
+	executable : LockSnapshot, Str -> Try(Fetched, [MissingExecutable(Str)])
+	executable = |snapshot, system| snapshot.blueprint.find_first(|entry| entry.system == system).map_err(|_| MissingExecutable(system))
 
 	source_content_identity : Source -> ContentIdentity
 	source_content_identity = |entry| { provider: entry.provider, value: entry.content_identity }
@@ -83,46 +87,13 @@ LockSnapshot := { sources : List(Source), fetched : List(Fetched) }.{
 			}
 			$sources = $sources.append({ name, provider, ref: string(entry, "ref")?, rev: string(entry, "rev")?, digest, content_identity, digest_kind: when_kind(kind), flat_sha256: flat, metadata })
 		}
-		var $fetched = []
-		for entry in JsonData.array(required(data, "fetched")?).map_err(|_| InvalidReport("fetched must be an array"))? {
-			name = string(entry, "name")?
-			system = string(entry, "system")?
-			if name.trim().is_empty() or system.trim().is_empty() {
-				return Err(InvalidReport("program name and system must be nonempty"))
-			}
-			if $fetched.any(|known| known.name == name and known.system == system) {
-				return Err(InvalidReport("duplicate fetched program/system: ${name}/${system}"))
-			}
-			sha256 = string(entry, "sha256")?
-			content_identity = string(entry, "content_identity")?
-			if !hex(sha256) or content_identity != "sha256:${sha256}" {
-				return Err(InvalidReport("program SHA-256 and content_identity disagree"))
-			}
-			var $urls = []
-			for item in JsonData.array(required(entry, "urls")?).map_err(|_| InvalidReport("urls must be an array"))? {
-				url = JsonData.string(item).map_err(|_| InvalidReport("URL must be a string"))?
-				if url.is_empty() {
-					return Err(InvalidReport("URL must be nonempty"))
-				}
-				$urls = $urls.append(url)
-			}
-			if $urls.is_empty() {
-				return Err(InvalidReport("program URLs must be nonempty"))
-			}
-			if string(entry, "obtained")?.trim().is_empty() {
-				return Err(InvalidReport("obtained must be nonempty"))
-			}
-			var $served = []
-			for item in JsonData.array(required(entry, "served")?).map_err(|_| InvalidReport("served must be an array"))? {
-				served_host = JsonData.string(item).map_err(|_| InvalidReport("served host must be a string"))?
-				if served_host.is_empty() {
-					return Err(InvalidReport("served host must be nonempty"))
-				}
-				$served = $served.append(served_host)
-			}
-			$fetched = $fetched.append({ name, system, urls: $urls, sha256, content_identity, size: unsigned(entry, "size")?, obtained: string(entry, "obtained")?, served: $served, witness: string(entry, "witness")? })
+		fetched = fetched_entries(required(data, "fetched")?, "fetched")?
+		# Reports from before the lock held executables have no such field.
+		blueprint = match JsonData.field(data, "blueprint") {
+			Ok(entries) => fetched_entries(entries, "blueprint")?
+			Err(_) => []
 		}
-		Ok(LockSnapshot.{ sources: $sources, fetched: $fetched })
+		Ok(LockSnapshot.{ sources: $sources, fetched, blueprint })
 	}
 
 	## Validate manually constructed values too; emit deterministic field order.
@@ -133,6 +104,7 @@ LockSnapshot := { sources : List(Source), fetched : List(Fetched) }.{
 			{ name: "format", value: JsonData.Number(format.to_str()) },
 			{ name: "sources", value: JsonData.Object(snapshot.sources.map(|entry| { name: entry.name, value: source_data(entry) })) },
 			{ name: "fetched", value: JsonData.Array(snapshot.fetched.map(fetched_data)) },
+			{ name: "blueprint", value: JsonData.Array(snapshot.blueprint.map(fetched_data)) },
 		])
 		text = JsonData.encode(data)?
 		validated = parse_json(text)?
@@ -150,7 +122,7 @@ LockSnapshot := { sources : List(Source), fetched : List(Fetched) }.{
 	project : Lock, List(Str), List(Provider) -> Try(LockSnapshot, Error)
 	project = |lock, names, providers| {
 		for name in names {
-			if !lock.sources.any(|entry| entry.name == name) and !lock.fetched.any(|entry| entry.name == name) {
+			if !lock.sources.any(|entry| entry.name == name) and !lock.fetched.any(|entry| entry.name == name) and !lock.blueprint.any(|entry| entry.name == name) {
 				return Err(InvalidReport("unknown locked entry: ${name}"))
 			}
 		}
@@ -195,7 +167,7 @@ LockSnapshot := { sources : List(Source), fetched : List(Fetched) }.{
 				$sources = $sources.append({ name: locked_source.name, provider: locked_source.provider, ref: locked_source.ref, rev: locked_source.rev, digest: locked_source.digest, content_identity, digest_kind: kind, flat_sha256: if (locked_source.provider == "file") Present(locked_source.digest.drop_prefix("sha256:")) else Absent, metadata })
 			}
 		}
-		fetched = lock.fetched.keep_if(|entry| names.is_empty() or names.contains(entry.name)).map(
+		projected = |entries| entries.keep_if(|entry| names.is_empty() or names.contains(entry.name)).map(
 			|entry| {
 				name: entry.name,
 				system: entry.system,
@@ -213,7 +185,7 @@ LockSnapshot := { sources : List(Source), fetched : List(Fetched) }.{
 				witness: entry.witness,
 			},
 		)
-		snapshot = LockSnapshot.{ sources: $sources, fetched }
+		snapshot = LockSnapshot.{ sources: $sources, fetched: projected(lock.fetched), blueprint: projected(lock.blueprint) }
 		_ = to_json(snapshot)?
 		Ok(snapshot)
 	}
@@ -223,6 +195,51 @@ LockSnapshot := { sources : List(Source), fetched : List(Fetched) }.{
 		InvalidJson(message) | LimitExceeded(message) | InvalidReport(message) => message
 		UnsupportedFormat(version) => "unsupported lock report format: ${version.to_str()}"
 	}
+}
+
+## The entries of one array of downloads, which its `label` names in a refusal.
+fetched_entries : JsonData, Str -> Try(List(LockSnapshot.Fetched), LockSnapshot.Error)
+fetched_entries = |data, label| {
+	var $fetched = []
+	for entry in JsonData.array(data).map_err(|_| InvalidReport("${label} must be an array"))? {
+		name = string(entry, "name")?
+		system = string(entry, "system")?
+		if name.trim().is_empty() or system.trim().is_empty() {
+			return Err(InvalidReport("program name and system must be nonempty"))
+		}
+		if $fetched.any(|known| known.name == name and known.system == system) {
+			return Err(InvalidReport("duplicate ${label} program/system: ${name}/${system}"))
+		}
+		sha256 = string(entry, "sha256")?
+		content_identity = string(entry, "content_identity")?
+		if !hex(sha256) or content_identity != "sha256:${sha256}" {
+			return Err(InvalidReport("program SHA-256 and content_identity disagree"))
+		}
+		var $urls = []
+		for item in JsonData.array(required(entry, "urls")?).map_err(|_| InvalidReport("urls must be an array"))? {
+			url = JsonData.string(item).map_err(|_| InvalidReport("URL must be a string"))?
+			if url.is_empty() {
+				return Err(InvalidReport("URL must be nonempty"))
+			}
+			$urls = $urls.append(url)
+		}
+		if $urls.is_empty() {
+			return Err(InvalidReport("program URLs must be nonempty"))
+		}
+		if string(entry, "obtained")?.trim().is_empty() {
+			return Err(InvalidReport("obtained must be nonempty"))
+		}
+		var $served = []
+		for item in JsonData.array(required(entry, "served")?).map_err(|_| InvalidReport("served must be an array"))? {
+			served_host = JsonData.string(item).map_err(|_| InvalidReport("served host must be a string"))?
+			if served_host.is_empty() {
+				return Err(InvalidReport("served host must be nonempty"))
+			}
+			$served = $served.append(served_host)
+		}
+		$fetched = $fetched.append({ name, system, urls: $urls, sha256, content_identity, size: unsigned(entry, "size")?, obtained: string(entry, "obtained")?, served: $served, witness: string(entry, "witness")? })
+	}
+	Ok($fetched)
 }
 
 required = |data, name| JsonData.field(data, name).map_err(|_| InvalidReport("missing required report field: ${name}"))
@@ -362,3 +379,17 @@ expect LockSnapshot.parse_json(sample_text.replace_each("\"witness\":\"", "\"wit
 
 # A renamed field never makes an old report silently compatible.
 expect LockSnapshot.parse_json("{\"format\":1,\"sources\":{},\"fetched\":[]}") == Err(UnsupportedFormat(1))
+
+# The executables are read like programs and kept apart from them. A report
+# that has no such field holds none; one that is malformed is refused.
+expect {
+	entry = sample.fetched.first() ?? { name: "", system: "", urls: [], sha256: "", content_identity: "", size: 0, obtained: "", served: [], witness: "" }
+	held = { ..sample, blueprint: [{ ..entry, name: "blueprint" }] }
+	LockSnapshot.to_json(held).map_ok(LockSnapshot.parse_json) == Ok(Ok(held))
+		and LockSnapshot.executable(held, entry.system).map_ok(|found| found.sha256) == Ok(entry.sha256)
+		and LockSnapshot.executable(held, "aarch64-darwin") == Err(MissingExecutable("aarch64-darwin"))
+		and LockSnapshot.fetched_program(held, "blueprint", entry.system).is_err()
+		and LockSnapshot.to_json({ ..held, blueprint: held.blueprint.concat(held.blueprint) }).is_err()
+}
+expect LockSnapshot.parse_json("{\"format\":2,\"sources\":{},\"fetched\":[]}").map_ok(|snapshot| snapshot.blueprint) == Ok([])
+expect LockSnapshot.parse_json("{\"format\":2,\"sources\":{},\"fetched\":[],\"blueprint\":{}}") == Err(InvalidReport("blueprint must be an array"))

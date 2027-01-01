@@ -250,10 +250,10 @@ addressed_gap = |scope, component_id, aspect, reason| { scope, component: compon
 # Only JsonValue and the parser modules it imports are reachable here. The
 # package's Unicode-dependent format modules are not imported by this codec.
 json_parser : Str -> Sbom.Component
-json_parser = |target| component("roc-parser", "roc-parser", "8.0.0", "https://github.com/lukewilliamboswell/roc-parser/releases/download/8.0.0/QPjv6NUUjYwRwr35Xfj1pjfTLRMre7ZnWq2zyQpxs7M.tar.zst", "UPL-1.0", target)
+json_parser = |target| component("roc-parser", "roc-parser", "10.0.0", "https://github.com/lukewilliamboswell/roc-parser/releases/download/10.0.0/9aBn5scsUBbtojAT2c8n6wmHDuJCBMscWSL1JnbKfy4P.tar.zst", "UPL-1.0", target)
 
 json_unicode : Str -> Sbom.Component
-json_unicode = |target| component("parser-unicode", "roc-lang/unicode", "4.3.3", "https://github.com/roc-lang/unicode/releases/download/4.3.3/AJfFMmhvmbgn7THAF1E1sofC3dZaVWPFmVV7GH8Bc7k7.tar.zst", "UPL-1.0", target)
+json_unicode = |target| component("parser-unicode", "roc-lang/unicode", "4.4.1", "https://github.com/roc-lang/unicode/releases/download/4.4.1/7aDTnWAtMcnE4fwtFAbRDehuW4NTSBXZmQD73WdEMG4C.tar.zst", "UPL-1.0", target)
 
 json_unicode_edge : Sbom.Edge
 json_unicode_edge = build_dependency("roc-parser", "parser-unicode", "Compiler resolves roc-parser's Unicode package declaration; JsonValue imports no Unicode modules and does not ship their code")

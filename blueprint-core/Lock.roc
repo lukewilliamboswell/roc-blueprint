@@ -35,6 +35,10 @@ import Value
 ##   tag is what Blueprint.roc's recipe is given when the configuration is
 ##   evaluated; the program's `fetched` entries then hold the digests of the
 ##   downloads that tag names.
+## - `blueprint` — the `blueprint` executable of the release whose platform
+##   Blueprint.roc uses, one entry per declared System that has one, in the
+##   form of `fetched`. Blueprint never runs it: it is what a machine
+##   installs `blueprint` from and checks it against.
 Lock := {
 	format : { major : U64, minor : U64 },
 	intent : {
@@ -48,6 +52,7 @@ Lock := {
 	hints : List({ provider : Str, value : Value }),
 	fetched : List({ name : Str, system : Str, urls : List(Str), sha256 : Str, size : U64, obtained : [Computed, Published, Both, Unstated], served : List(Str), witness : Str }),
 	releases : List({ name : Str, repository : Str, tag : Str, witness : Str }) ?? [],
+	blueprint : List({ name : Str, system : Str, urls : List(Str), sha256 : Str, size : U64, obtained : [Computed, Published, Both, Unstated], served : List(Str), witness : Str }) ?? [],
 }.{
 	is_eq : _
 	encoder_for : _
@@ -256,18 +261,25 @@ Lock := {
 	current_format : Format
 	current_format = { major: 2, minor: 0 }
 
-	## The format a lock is written in: minor 1 adds `releases`, so a lock
-	## that holds none stays minor 0 and an existing lock does not change.
+	## The format a lock is written in: minor 1 adds `releases` and minor 2
+	## `blueprint`, so a lock that holds neither stays minor 0 and an
+	## existing lock does not change.
 	format_for : Lock -> Format
-	format_for = |lock| if (lock.releases.is_empty()) current_format else { major: current_format.major, minor: 1 }
+	format_for = |lock| {
+		minor = if (!lock.blueprint.is_empty()) 2 else if (!lock.releases.is_empty()) 1 else current_format.minor
+		{ major: current_format.major, minor }
+	}
 
 	to_str : Lock -> Str
 	to_str = |lock|
-		# A lock with no releases is written as one from before them.
-		if lock.releases.is_empty() {
+		# A lock that holds nothing of a later minor is written as one from
+		# before it.
+		if !lock.blueprint.is_empty() {
+			Str.concat(Sexpr.to_str(lock), "\n")
+		} else if lock.releases.is_empty() {
 			Str.concat(Sexpr.to_str({ format: lock.format, intent: lock.intent, sources: lock.sources, hints: lock.hints, fetched: lock.fetched }), "\n")
 		} else {
-			Str.concat(Sexpr.to_str(lock), "\n")
+			Str.concat(Sexpr.to_str({ format: lock.format, intent: lock.intent, sources: lock.sources, hints: lock.hints, fetched: lock.fetched, releases: lock.releases }), "\n")
 		}
 
 	## Parse the version header before interpreting any version-specific records.
@@ -286,8 +298,9 @@ Lock := {
 				intent: wire.intent ?? empty_intent,
 				sources: wire.sources ?? [],
 				hints: wire.hints ?? [],
-				fetched: (wire.fetched ?? []).map(|entry| { name: entry.name, system: entry.system, urls: entry.urls, sha256: entry.sha256, size: entry.size, obtained: entry.obtained, served: entry.served, witness: entry.witness }),
+				fetched: wire.fetched ?? [],
 				releases: wire.releases ?? [],
+				blueprint: wire.blueprint ?? [],
 			},
 		)
 	}
@@ -327,11 +340,10 @@ Wire : {
 	intent : Try(Lock.Intent, [Missing]),
 	sources : Try(List(Lock.Source), [Missing]),
 	hints : Try(List(Lock.Hint), [Missing]),
-	fetched : Try(List(WireFetched), [Missing]),
+	fetched : Try(List(Lock.Fetched), [Missing]),
 	releases : Try(List(Lock.Release), [Missing]),
+	blueprint : Try(List(Lock.Fetched), [Missing]),
 }
-
-WireFetched : { name : Str, system : Str, urls : List(Str), sha256 : Str, size : U64, obtained : Lock.Obtained, served : List(Str), witness : Str }
 
 sample : Lock
 sample = Lock.{
@@ -562,3 +574,18 @@ expect {
 
 # A lock from before releases parses with none.
 expect (Lock.parse("((format ((major 2) (minor 0))))") ?? Lock.{ format: Lock.current_format, intent: Lock.empty_intent, sources: [], hints: [], fetched: [], releases: [{ name: "x", repository: "", tag: "", witness: "" }] }).releases == []
+
+# The executables survive the round trip in format 2.2, with releases or
+# without, and a lock that holds none is written without the field.
+expect {
+	entry = { name: "blueprint", system: "x86_64-linux", urls: ["https://example.test/1.0/blueprint-x86_64-linux-1.0"], sha256: "aa", size: 3, obtained: Published, served: [], witness: "https://api.example.test/1.0" }
+	bare = { ..sample, blueprint: [entry] }
+	lock = { ..bare, format: Lock.format_for(bare) }
+	both = { ..lock, releases: [{ name: "roc", repository: "https://example.test/roc", tag: "1", witness: "" }] }
+	lock.format == { major: 2, minor: 2 }
+		and Lock.format_for(both) == lock.format
+		and Lock.parse(lock.to_str()) == Ok(lock)
+		and Lock.parse(both.to_str()) == Ok(both)
+		and !sample.to_str().contains("(blueprint ")
+		and !{ ..both, blueprint: [] }.to_str().contains("(blueprint ")
+}

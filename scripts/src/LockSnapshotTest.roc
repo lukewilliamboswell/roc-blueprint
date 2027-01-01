@@ -70,7 +70,9 @@ lexemes = ["-1.2300e+99999", "340282366920938463463374607431768211455", "9".repe
 ## Each candidate document and whether the format-2 contract accepts it.
 cases : Str -> List((Str, Bool))
 cases = |raw| {
-	fetched = raw.split_first("\"fetched\":[").map_ok(|parts| parts.after.drop_suffix("\n").drop_suffix("]}")) ?? ""
+	fetched = raw.split_first("\"fetched\":[").map_ok(|parts| parts.after.split_first("],\"blueprint\":[").map_ok(|rest| rest.before) ?? "") ?? ""
+	# The same report holding an executable, which is an entry like any other.
+	installs = raw.replace_each("\"blueprint\":[]", "\"blueprint\":[${fetched}]")
 	file = "{\"format\":2,\"sources\":{\"archive\":{\"name\":\"archive\",\"provider\":\"file\",\"ref\":\"https://example.test/source.tar.gz\",\"rev\":\"\",\"digest\":\"sha256:${file_hash}\",\"content_identity\":\"sha256:${file_hash}\",\"digestKind\":\"file\",\"flatSha256\":\"${file_hash}\",\"metadata\":{}}},\"fetched\":[]}"
 	[
 		(raw, True),
@@ -84,6 +86,11 @@ cases = |raw| {
 		(raw.replace_each("\"published\"", "\"future-state\"").replace_each("\"tree\"", "\"future-kind\""), True),
 		(raw.replace_each("\"format\":2", "\"additional\":{\"nested\":[null,2.5]},\"format\":2"), True),
 		(raw.replace_each("\"fetched\":[${fetched}]", "\"fetched\":[${fetched},${fetched}]"), False),
+		(installs, True),
+		(installs.replace_each("\"blueprint\":[${fetched}]", "\"blueprint\":[${fetched},${fetched}]"), False),
+		(raw.replace_each(",\"blueprint\":[]", ""), True),
+		(raw.replace_each("\"blueprint\":[]", "\"blueprint\":null"), False),
+		(raw.replace_each("\"blueprint\":[]", "\"blueprint\":[{}]"), False),
 		(raw.replace_each("340282366920938463463374607431768211455", "9".repeat(10000)), True),
 		(raw.replace_each("-1.2300e+99999", "1e+${"9".repeat(10000)}"), True),
 		(raw.replace_each("\"future\":", "\"future\":null,\"\\u0066uture\":"), False),
@@ -132,8 +139,20 @@ profile = |data| {
 			}
 		}
 	}
+	downloads(elements(member(data, "fetched")?))?
+	match JsonData.field(data, "blueprint") {
+		Ok(entries) => downloads(elements(entries))
+		Err(_) => Ok({})
+	}
+}
+
+## The rules for one array of downloads.
+downloads : List(JsonData) -> Try({}, Str)
+downloads = |entries| {
+	member = |value, name| JsonData.field(value, name).map_err(JsonData.message)
+	text = |value, name| JsonData.string(member(value, name)?).map_err(JsonData.message)
 	var $seen = []
-	for entry in elements(member(data, "fetched")?) {
+	for entry in entries {
 		key = (text(entry, "name")?, text(entry, "system")?)
 		if $seen.contains(key) {
 			return Err("duplicate fetched program/system")
@@ -403,11 +422,11 @@ is_string = |value| JsonData.string(value).is_ok()
 
 encoded = |value| JsonData.encode(value) ?? "a value"
 
-sample = "{\"format\":2,\"sources\":{\"nix\":{\"name\":\"nix\",\"provider\":\"nix\",\"ref\":\"github:example/packages\",\"rev\":\"abc\",\"digest\":\"opaque-tree\",\"content_identity\":\"opaque-content\",\"digestKind\":\"tree\",\"flatSha256\":null,\"metadata\":{\"nix\":{\"fetchTree\":{\"type\":\"git\",\"url\":\"https://example.test/packages.git\",\"rev\":\"abc\"},\"future\":[null,340282366920938463463374607431768211455,-1.2300e+99999]}}}},\"fetched\":[{\"name\":\"roc-stable\",\"system\":\"x86_64-linux\",\"urls\":[\"https://example.test/roc.tar.gz\"],\"sha256\":\"${"a".repeat(64)}\",\"content_identity\":\"sha256:${"a".repeat(64)}\",\"size\":18446744073709551615,\"obtained\":\"published\",\"served\":[],\"witness\":\"https://api.example.test/repos/example/roc/releases/tags/1.0\"}]}\n"
+sample = "{\"format\":2,\"sources\":{\"nix\":{\"name\":\"nix\",\"provider\":\"nix\",\"ref\":\"github:example/packages\",\"rev\":\"abc\",\"digest\":\"opaque-tree\",\"content_identity\":\"opaque-content\",\"digestKind\":\"tree\",\"flatSha256\":null,\"metadata\":{\"nix\":{\"fetchTree\":{\"type\":\"git\",\"url\":\"https://example.test/packages.git\",\"rev\":\"abc\"},\"future\":[null,340282366920938463463374607431768211455,-1.2300e+99999]}}}},\"fetched\":[{\"name\":\"roc-stable\",\"system\":\"x86_64-linux\",\"urls\":[\"https://example.test/roc.tar.gz\"],\"sha256\":\"${"a".repeat(64)}\",\"content_identity\":\"sha256:${"a".repeat(64)}\",\"size\":18446744073709551615,\"obtained\":\"published\",\"served\":[],\"witness\":\"https://api.example.test/repos/example/roc/releases/tags/1.0\"}],\"blueprint\":[]}\n"
 
 expect JsonData.decode(schema_text).map_ok(supported) == Ok(True)
 expect cases(sample).all(|(candidate, expected)| LockSnapshotTest.conforms(candidate).is_ok() == expected)
-expect cases(sample).len() == 25 and cases(sample).drop_first(1).all(|(candidate, _)| candidate != sample)
+expect cases(sample).len() == 30 and cases(sample).drop_first(1).all(|(candidate, _)| candidate != sample)
 expect LockSnapshotTest.conforms(sample.replace_each("\"urls\":[\"https://example.test/roc.tar.gz\"]", "\"urls\":[]")).is_err()
 expect LockSnapshotTest.conforms(sample.replace_each("\"obtained\":\"published\"", "\"obtained\":\" \"")).is_err()
 expect LockSnapshotTest.conforms(sample.replace_each("\"size\":18446744073709551615", "\"size\":-1")).is_err()
