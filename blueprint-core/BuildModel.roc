@@ -104,12 +104,14 @@ BuildModel := [].{
 		var $pending = record.snapshot.nodes
 		var $done = []
 		while !$pending.is_empty() {
-			ready = $pending.keep_if(|entry| entry.dependencies.all(|dependency| $done.contains(dependency)))
+			earlier = $done
+			ready = $pending.keep_if(|entry| entry.dependencies.all(|dependency| earlier.contains(dependency)))
 			if ready.is_empty() {
 				return Err("cyclic or incomplete build evidence")
 			}
-			$done = $done.concat(ready.map(|entry| entry.name))
-			$pending = $pending.keep_if(|entry| !$done.contains(entry.name))
+			done = earlier.concat(ready.map(|entry| entry.name))
+			$done = done
+			$pending = $pending.keep_if(|entry| !done.contains(entry.name))
 		}
 		for node in record.snapshot.nodes {
 			for file in node.files {

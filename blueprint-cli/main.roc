@@ -1312,6 +1312,8 @@ run_prepared! = |step, fetched, ctx, witness_directory| {
 	} else if ctx.build_mode == Activate {
 		bin = activation_bin!(step, $programs, ctx)?
 		start!({ ..step, argv: $argv }, $programs.map(|program| program.name), bin, ctx)
+		argv = $argv
+		programs = $programs
 	} else {
 		# The step's own directory of links, first on its PATH and gone when
 		# it ends, however it ends.
@@ -1323,10 +1325,10 @@ run_prepared! = |step, fetched, ctx, witness_directory| {
 		linked! = || {
 			bin = "${Paths.portable(run.to_str()?)}/bin"
 			path(bin).create_dir!()?
-			for program in $programs {
+			for program in programs {
 				Store.expose!(bin, program.name, program.file).map_err(|message| FetchFailed(message))?
 			}
-			start!({ ..step, argv: $argv }, $programs.map(|program| program.name), bin, ctx)
+			start!({ ..step, argv }, programs.map(|program| program.name), bin, ctx)
 		}
 		result = linked!()
 		_ = run.delete_all!()
