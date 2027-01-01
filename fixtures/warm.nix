@@ -47,6 +47,20 @@ pkgs.linkFarm "blueprint-fixture-inputs" (
       name = "shell";
       path = (pkgs.mkShell { packages = [ pkgs.coreutils ]; }).inputDerivation;
     }
+    # The tools `ReproducibleGates` declares; a build's PATH takes the `bin`
+    # output of each.
+    {
+      name = "python3";
+      path = pkgs.python3;
+    }
+    {
+      name = "glibc";
+      path = pkgs.glibc;
+    }
+    {
+      name = "glibc-bin";
+      path = pkgs.lib.getBin pkgs.glibc;
+    }
     {
       name = "runner";
       path = runner.inputDerivation;
