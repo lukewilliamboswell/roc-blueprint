@@ -20,6 +20,18 @@ let
       inherit (pin) url;
       narHash = pin.nar_hash;
     };
+  # The tools a build's runner is compiled with, taken from its own expression.
+  # Without them an offline build compiles the whole toolchain from source.
+  runner = (import ../blueprint-nix/Runner.nix {
+    inherit pkgs;
+    source = null;
+    compilerArchive = null;
+  }).overrideAttrs { buildPhase = ""; };
+  # What `fetchurl` downloads with; the URL is never fetched here.
+  download = pkgs.fetchurl {
+    url = "https://example.test/unused";
+    hash = pkgs.lib.fakeHash;
+  };
 in
 pkgs.linkFarm "blueprint-fixture-inputs" (
   [
@@ -34,6 +46,18 @@ pkgs.linkFarm "blueprint-fixture-inputs" (
     {
       name = "shell";
       path = (pkgs.mkShell { packages = [ pkgs.coreutils ]; }).inputDerivation;
+    }
+    {
+      name = "runner";
+      path = runner.inputDerivation;
+    }
+    {
+      name = "gzip";
+      path = pkgs.gzip;
+    }
+    {
+      name = "download";
+      path = download.inputDerivation;
     }
     {
       name = "bash";
