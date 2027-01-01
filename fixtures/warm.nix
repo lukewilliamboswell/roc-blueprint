@@ -73,11 +73,13 @@ pkgs.linkFarm "blueprint-fixture-inputs" (
       name = "download";
       path = download.inputDerivation;
     }
-    {
-      name = "bash";
-      path = pkgs.bashInteractive;
-    }
   ]
+  # `nix develop` realises every output Bash installs by default, its manual
+  # included, and compiles Bash if one is absent.
+  ++ map (output: {
+    name = "bash-${output}";
+    path = pkgs.bashInteractive.${output};
+  }) pkgs.bashInteractive.meta.outputsToInstall
   ++ builtins.genList (index: {
     name = "bundle-${toString index}";
     path = bundle (builtins.elemAt pins.bundles index);
