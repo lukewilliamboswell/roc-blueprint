@@ -65,7 +65,7 @@ jobs:
     name: Build the release
     needs: validate
     runs-on: ubuntu-latest
-    # The complete suite includes the full generated-input fuzz budget.
+    # The complete suite compiles every fuzz target.
     timeout-minutes: 180
     permissions:
       contents: read

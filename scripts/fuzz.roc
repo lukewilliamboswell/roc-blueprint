@@ -13,7 +13,8 @@ import src/Fuzz
 ## Build and run the roc-star targets in `blueprint-core/fuzz/`. Run from the
 ## repository root.
 ##
-##   scripts/fuzz.roc                  replay each target's committed corpus (seconds)
+##   scripts/fuzz.roc --smoke          each target's committed corpus and a short
+##                                     run from a fixed seed, as CI does
 ##   scripts/fuzz.roc 300              fuzz each target for 300 seconds
 ##   scripts/fuzz.roc 300 spec-parse   fuzz only the targets named
 ##
@@ -26,7 +27,7 @@ main! = |args| {
 	how = match Fuzz.request(args.map(OsStr.display)) {
 		Ok(chosen) => chosen
 		Err(BadArguments) => {
-			_ = Stderr.line!("usage: scripts/fuzz.roc [SECONDS [TARGET...]]")
+			_ = Stderr.line!("usage: scripts/fuzz.roc --smoke|SECONDS [TARGET...]")
 			return Err(Exit(2))
 		}
 	}

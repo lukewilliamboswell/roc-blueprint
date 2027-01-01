@@ -47,7 +47,7 @@ scripts/                 Roc scripts, run from the repository root; their module
   test_bootstrap.roc     test embedded compiler installation, repair and concurrency
   build_release.roc      cross-build the CLI, the SBOM tool and the smoke-test program for each released system
   smoke_binary.roc       run a built CLI with no Roc and no Python of its own; with --no-nix, with no Nix either
-  fuzz.roc               replay or fuzz the roc-star targets
+  fuzz.roc               smoke-test or fuzz the roc-star targets
   release_notes.roc      render a release's notes from docs/releases/
   package_examples.roc   archive the examples with a release's platform URL
   package_sbom_fixtures.roc  archive the SBOM fixture set with its case contract
@@ -155,6 +155,7 @@ roc build blueprint-cli/main.roc --output=./blueprint
 scripts/test.roc                            # all local CI test groups
 scripts/test.roc unit cli                   # or only some groups: static, unit,
                                             # cli, scenarios, builds, package, glue, fuzz
+scripts/fuzz.roc --smoke                    # the short fuzz run CI makes
 scripts/fuzz.roc 300                        # fuzz each target for 5 minutes
 ----
 
@@ -195,10 +196,7 @@ archive tested; see xref:maintaining.adoc#the-two-bundles[The two bundles]),
 `glue` (`scripts/check_glue.roc`: the host's committed
 `roc_platform_abi.zig` is what `roc glue` writes for the platform with the
 product compiler; `scripts/check_glue.roc --update` rewrites it)
-and `fuzz` (each target's committed corpus, replayed, which
-takes seconds; `.github/workflows/fuzz.yml` fuzzes each target for five minutes
-every week, starting from the inputs earlier runs found, which it keeps in the
-Actions cache through `FUZZ_CORPUS`, and uploads any crashing input). `scenarios` and `builds` are the
+and `fuzz` (`scripts/fuzz.roc --smoke`; see <<keep-fuzz-coverage-with-the-code>>). `scenarios` and `builds` are the
 real-Nix suites, split into two groups of about the same length so that CI runs
 them as two jobs at the same time.
 Two additional CI jobs run `scripts/reproducible_probe.roc` on independent
@@ -384,20 +382,21 @@ pins in the Lock: `nix-lock-decode`) and local records (build records:
   value with a generator also has a generation target for its round-trip and
   idempotence properties.
 * A pull request that adds or changes such a reader adds or extends its
-  target in the same change. The `static` group keeps the target matrix of
-  `.github/workflows/fuzz.yml` equal to the directories of
-  `blueprint-core/fuzz/`, so CI cannot forget a new target. Reviewers ask of
+  target in the same change. Every directory of `blueprint-core/fuzz/` with a
+  `main.roc` is a target, so CI cannot forget a new one. Reviewers ask of
   every new parser what reads it, and which target covers it.
 * A corpus holds one valid document per schema version, one seed per refusal
   the parser names, and every crashing input ever found, committed under
-  `corpus/` with a name that says what it found. The replay on every commit
-  then guards it for good.
-* CI replays the corpora on every commit, which takes seconds. The weekly
-  workflow fuzzes each target for 300 seconds in parallel jobs and keeps what
-  it finds in the Actions cache, so each week starts where the last ended.
-  `scripts/fuzz.roc SECONDS [TARGET...]` runs a longer campaign on request.
-  The weekly budget is set in `fuzz.yml`, and changing it is a deliberate
-  decision recorded there.
+  `corpus/` with a name that says what it found. The smoke run then guards it
+  for good.
+* CI runs `scripts/fuzz.roc --smoke` on every pull request: each target's
+  corpus, then up to 20,000 new inputs or 60 seconds from a fixed seed. An
+  input that takes 10 seconds fails as a hang.
+* Long runs are local. Run `scripts/fuzz.roc SECONDS [TARGET...]` when you
+  change a reader or its target, and before a release. Set `FUZZ_CORPUS` to a
+  directory outside the checkout to start each run where the last one ended.
+  A crashing input is written under `fuzz-artifacts/`; add it to the corpus
+  with the fix.
 * Only pure code is fuzzable: a reader that lives in the CLI app moves to a
   pure module in `blueprint-core` or an adapter before it can have a target.
 
