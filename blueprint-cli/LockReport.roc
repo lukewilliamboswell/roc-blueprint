@@ -17,6 +17,7 @@ LockReport := [].{
 		lines = snapshot.sources.map(|entry| "source ${entry.name} [${entry.provider}] ${entry.rev} ${entry.content_identity}")
 			.concat(releases.map(|entry| "release ${entry.name} [${entry.repository}] ${entry.tag}"))
 			.concat(snapshot.fetched.map(|entry| "program ${entry.name} [${entry.system}] ${entry.content_identity}"))
+			.concat(snapshot.blueprint.map(|entry| "executable ${entry.name} [${entry.system}] ${entry.content_identity} ${entry.urls.first() ?? ""}"))
 		Ok(Str.join_with(lines, "\n").concat("\n"))
 	}
 }
@@ -42,4 +43,13 @@ expect {
 expect {
 	lock = Lock.{ format: Lock.current_format, intent: Lock.empty_intent, sources: [{ name: "missing", provider: "other", ref: "source", rev: "", digest: "" }], hints: [], fetched: [] }
 	LockReport.render(lock, [], True, []) == Err("locked source missing has no content identity")
+}
+
+# The blueprint executable is shown with the release its URL names, and is
+# selected by its name.
+expect {
+	entry = { name: "blueprint", system: "x86_64-linux", urls: ["https://example.test/0.17.0/blueprint-x86_64-linux-0.17.0"], sha256: "a".repeat(64), size: 4, obtained: Published, served: [], witness: "https://api.example.test/0.17.0" }
+	lock = Lock.{ format: { major: 2, minor: 2 }, intent: Lock.empty_intent, sources: [], hints: [], fetched: [{ ..entry, name: "tool" }], blueprint: [entry] }
+	LockReport.render(lock, ["blueprint"], False, []) == Ok("executable blueprint [x86_64-linux] sha256:${entry.sha256} https://example.test/0.17.0/blueprint-x86_64-linux-0.17.0\n")
+		and LockReport.render(lock, ["tool"], False, []) == Ok("program tool [x86_64-linux] sha256:${entry.sha256}\n")
 }

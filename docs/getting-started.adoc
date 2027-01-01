@@ -117,7 +117,8 @@ nix profile install github:lukewilliamboswell/roc-blueprint/<version>
 
 In GitHub Actions, the
 https://lukewilliamboswell.github.io/roc-automation/actions.html#setup-blueprint[`setup-blueprint`]
-action installs Nix and a release's binary and checks its sum.
+action installs Nix and a release's binary and checks its sum. `Blueprint.lock`
+records that sum too; see xref:commands.adoc#the-blueprint-executable[The blueprint executable].
 
 Loading a configuration runs one exact Roc release. The binary uses a `roc` on
 `PATH` when it is that release, and otherwise installs the copy it embeds

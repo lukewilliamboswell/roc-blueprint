@@ -37,6 +37,7 @@ import core.Activation
 import core.Sexpr
 import Bootstrap
 import Download
+import Executable
 import Paths
 import StoreUses
 import Published
@@ -110,7 +111,7 @@ cli_for = |loaded| {
 	)
 	update_cmd = SubCmd.finish(
 		Cli.map(
-			Param.str_list({ name: "names", help: "Inputs and fetched programs to update, by name; all of them when none is given." }),
+			Param.str_list({ name: "names", help: "Inputs and fetched programs to update, by name, or blueprint for its own executable; all of them when none is given." }),
 			|names| Update(names),
 		),
 		{ name: "update", description: "Update Blueprint.lock: the latest inputs, and the digests of fetched programs", mapper: |c| c },
@@ -510,47 +511,38 @@ check! = |loaded, ctx| {
 		adapter = providers.find_first(|candidate| candidate.name == executor.provider).map_err(|_| InvalidProject("executor ${executor.name} names provider ${executor.provider}, which this blueprint does not register"))?
 		(adapter.validate_executor)(executor).map_err(|message| InvalidProject(message))?
 	}
+	check_executables!(spec, ctx)?
 	Stdout.line!("Blueprint.roc is valid")
 }
 
-## If `Blueprint.roc` references a published `roc-blueprint` platform release
-## URL, return its release tag. Local paths and other URLs return
-## `Err(NotReleasePlatform)`.
-declared_platform_release : Str -> Try(Str, [NotReleasePlatform])
-declared_platform_release = |source| {
-	header = source.split_on("\n}\n").first() ?? source
-	prefix = "https://github.com/lukewilliamboswell/roc-blueprint/releases/download/"
-	for line in header.split_on("\n") {
-		trimmed = line.trim()
-		if !trimmed.starts_with("#") and trimmed.contains("platform \"${prefix}") {
-			match trimmed.split_on("platform \"${prefix}") {
-				[_, rest, ..] => {
-					tag = rest.split_on("/").first() ?? ""
-					if !tag.is_empty() and !tag.contains("\"") {
-						return Ok(tag)
-					}
-				}
-				_ => {}
-			}
-		}
+## A project that has a lock has in it the `blueprint` executable of the
+## release it uses: a change of release or systems that left it behind is said
+## here, and not first by a machine that installs `blueprint` from the lock.
+## A project with no lock yet has nothing to be behind.
+check_executables! : Spec, Context => Try({}, _)
+check_executables! = |spec, ctx| {
+	wanted = Executable.programs(source!(ctx)?, spec.systems)
+	match held!(ctx.layout)? {
+		Held(lock) => Executable.current(lock, wanted).map_err(|message| LockFailed(message))
+		Unreadable if !wanted.is_empty() => Err(LockFailed("unsupported or malformed Blueprint.lock"))
+		_ => Ok({})
 	}
-	Err(NotReleasePlatform)
 }
+
+## The text of this project's Blueprint.roc.
+source! : Context => Try(Str, _)
+source! = |ctx| path("${ctx.layout.project_root}/Blueprint.roc").read_utf8!()
 
 ## Actionable warning when `Blueprint.roc` names a different published
 ## `roc-blueprint` release than this `blueprint` binary.
 platform_mismatch_warning : Str, Str -> Str
 platform_mismatch_warning = |source, binary_version|
-	match declared_platform_release(source) {
+	match Executable.release(source).map_ok(|found| found.tag) {
 		Ok(declared) if declared != binary_version and declared != "0.0.1-dry-run" =>
 			"blueprint: warning: Blueprint.roc uses roc-blueprint platform ${declared}, but this blueprint binary is ${binary_version}; switch with `blueprint-install --use ${declared}` (or `--version ${declared}`), or update the platform URL in Blueprint.roc"
 		_ => ""
 	}
 
-expect declared_platform_release("app [config] { pf: platform \"https://github.com/lukewilliamboswell/roc-blueprint/releases/download/0.13.0/DBtzmMfr.tar.zst\" }\n") == Ok("0.13.0")
-expect declared_platform_release("app [config] {\n\tpf: platform \"https://github.com/lukewilliamboswell/roc-blueprint/releases/download/0.14.1/G2ve.tar.zst\",\n}\n") == Ok("0.14.1")
-expect declared_platform_release("app [config] { pf: platform \"../../blueprint-platform/main.roc\" }\n") == Err(NotReleasePlatform)
-expect declared_platform_release("# platform \"https://github.com/lukewilliamboswell/roc-blueprint/releases/download/0.13.0/DBtz.tar.zst\"\napp [config] { pf: platform \"../../blueprint-platform/main.roc\" }\n") == Err(NotReleasePlatform)
 expect platform_mismatch_warning("app [config] { pf: platform \"https://github.com/lukewilliamboswell/roc-blueprint/releases/download/0.13.0/DBtz.tar.zst\" }\n", "0.14.1").contains("Blueprint.roc uses roc-blueprint platform 0.13.0, but this blueprint binary is 0.14.1")
 expect platform_mismatch_warning("app [config] { pf: platform \"https://github.com/lukewilliamboswell/roc-blueprint/releases/download/0.14.1/G2ve.tar.zst\" }\n", "0.14.1") == ""
 expect platform_mismatch_warning("app [config] { pf: platform \"https://github.com/lukewilliamboswell/roc-blueprint/releases/download/0.0.1-dry-run/Abc.tar.zst\" }\n", "0.15.0-rc.2") == ""
@@ -1312,8 +1304,6 @@ run_prepared! = |step, fetched, ctx, witness_directory| {
 	} else if ctx.build_mode == Activate {
 		bin = activation_bin!(step, $programs, ctx)?
 		start!({ ..step, argv: $argv }, $programs.map(|program| program.name), bin, ctx)
-		argv = $argv
-		programs = $programs
 	} else {
 		# The step's own directory of links, first on its PATH and gone when
 		# it ends, however it ends.
@@ -1322,6 +1312,8 @@ run_prepared! = |step, fetched, ctx, witness_directory| {
 		path(runs).create_all!()?
 		ignore_generated!(layout)?
 		run = Env.create_temp_dir_in!(path(runs), "run-")?
+		argv = $argv
+		programs = $programs
 		linked! = || {
 			bin = "${Paths.portable(run.to_str()?)}/bin"
 			path(bin).create_dir!()?
@@ -2249,7 +2241,17 @@ resolve! = |input_spec, names, ctx| {
 		} else {
 			evaluated
 		}
-	declared = Project.unique(spec.programs.map(|program| program.name).concat(spec.releases.map(|release| release.name)).concat(spec.source_files.map(|source| source.name)))
+	# The executable of the release Blueprint.roc uses is no program of the
+	# project, which may have one of the same name: the name then updates both.
+	# An input of that name is updated with them, by its provider.
+	executables = Executable.programs(source!(ctx)?, spec.systems)
+	known_executables = match before {
+		Held(found) => found.blueprint
+		_ => []
+	}
+	inputs = spec.sources.map(|source| source.name).concat(spec.inputs.map(|input| input.name)).concat(spec.build_sources.map(|source| source.name))
+	selects_executables = !(executables.is_empty() and known_executables.is_empty()) and !inputs.contains(Executable.name)
+	declared = Project.unique(spec.programs.map(|program| program.name).concat(if (selects_executables) [Executable.name] else []).concat(spec.releases.map(|release| release.name)).concat(spec.source_files.map(|source| source.name)))
 	# A release whose latest tag is the one already pinned needs nothing
 	# obtained: its downloads are the same, and while the lock holds an entry
 	# for each under the URLs the Spec gives, those entries stand. Checking
@@ -2304,6 +2306,7 @@ resolve! = |input_spec, names, ctx| {
 		_ => []
 	}
 	fetched = obtained!(Lock.refresh(spec.programs, known, if (names.is_empty()) All else Named(wanted)))?
+	blueprint = executables!(Lock.refresh(executables, known_executables, if (names.is_empty()) All else Named(names)))?
 	# A published flat hash is verified before authority is published. A source
 	# selected later uses the same pinned digest even with a fresh cache.
 	for source in spec.source_files {
@@ -2312,13 +2315,13 @@ resolve! = |input_spec, names, ctx| {
 		}
 	}
 	sources = pins.sources.keep_if(|source| source.provider != "file").concat(spec.source_files.map(Lock.file_pin))
-	unformatted = { ..pins, intent: Lock.intent_of(spec), fetched, sources, releases }
+	unformatted = { ..pins, intent: Lock.intent_of(spec), fetched, sources, releases, blueprint }
 	lock = { ..unformatted, format: Lock.format_for(unformatted) }
 	# A new place downloads come from, declared or reached by a redirect, is
 	# what a reviewer of the lock should not miss among its digests. It is
 	# said before the lock is published: no lock names a host this update
 	# did not say.
-	notice = hosts_notice(known, fetched)
+	notice = hosts_notice(known.concat(known_executables), fetched.concat(blueprint))
 	if !notice.is_empty() {
 		Stdout.line!(notice)?
 	}
@@ -2434,6 +2437,55 @@ obtained! = |plan| {
 		$asked = recorded.asked
 	}
 	Ok($entries)
+}
+
+## The entries an update records for the `blueprint` executable, in order.
+## The digest its release publishes is taken without a download: nothing here
+## runs these files, and the machine that installs one checks it. When this
+## very process is the file published for this machine, its bytes are hashed
+## as the second witness; a build of one's own is not, and proves nothing of
+## the release. Only what the release does not answer for is downloaded.
+executables! : List(Lock.Refresh) => Try(List(Lock.Fetched), _)
+executables! = |plan| {
+	host = host_system!() ?? ""
+	var $entries = []
+	var $asked = []
+	for step in plan {
+		match step {
+			Keep(entry) => {
+				$entries = $entries.append(entry)
+			}
+			Obtain(program) => {
+				looked = published!(program, $asked)
+				$asked = looked.asked
+				what = "the blueprint executable for ${program.system}"
+				computed : Try(Lock.Hashed, [NotDownloaded])
+				computed = match looked.published {
+					Ok(reported) => if (program.system == host) itself!(reported) else Err(NotDownloaded)
+					Err(NotPublished) => {
+						found = hashed!(what, program.urls).map_err(|message| FetchFailed(message))?
+						Ok({ sha256: found.sha256, size: found.size, served: [found.served] })
+					}
+				}
+				entry = Lock.record(program, computed, looked.published).map_err(|message| FetchFailed(message))?
+				$entries = $entries.append(entry)
+			}
+		}
+	}
+	Ok($entries)
+}
+
+## This process's own file, when it is the one a release reports.
+itself! : Lock.Reported => Try(Lock.Hashed, [NotDownloaded])
+itself! = |reported| {
+	file = Env.exe_path!().map_err(|_| NotDownloaded)?.to_str().map_err(|_| NotDownloaded)?
+	size = path(file).size_in_bytes!().map_err(|_| NotDownloaded)?
+	digest = Store.file_digest!(file).map_err(|_| NotDownloaded)?.to_hex()
+	if digest == reported.sha256 {
+		Ok({ sha256: digest, size, served: [] })
+	} else {
+		Err(NotDownloaded)
+	}
 }
 
 record! : Lock.Refresh, Str, List(Asked) => Try({ entry : Lock.Fetched, asked : List(Asked) }, _)

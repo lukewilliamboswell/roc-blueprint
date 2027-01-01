@@ -32,6 +32,9 @@ test = |case|
 			if snapshot.fetched.map(|entry| { name: entry.name, system: entry.system }) != case.lock.fetched.keep_if(|entry| wanted(entry.name)).map(|entry| { name: entry.name, system: entry.system }) {
 				crash "projected programs are not the ones asked for"
 			}
+			if snapshot.blueprint.map(|entry| { name: entry.name, system: entry.system }) != case.lock.blueprint.keep_if(|entry| wanted(entry.name)).map(|entry| { name: entry.name, system: entry.system }) {
+				crash "projected executables are not the ones asked for"
+			}
 			for entry in snapshot.sources {
 				locked = case.lock.sources.find_first(|candidate| candidate.name == entry.name) ?? { name: "", provider: "", ref: "", rev: "", digest: "" }
 				if entry.provider != locked.provider or entry.ref != locked.ref or entry.rev != locked.rev or entry.digest != locked.digest {
@@ -172,18 +175,19 @@ fetched = Fuzz.map(
 
 case_generator : Fuzz.Generator(Case)
 case_generator = Fuzz.map(
-	{ entries: Fuzz.list(entry_gen, 5), fetched: Fuzz.list(fetched, 3), select: Fuzz.list(Fuzz.u8, 3), fault: Fuzz.u8_in(0, 6) }.Fuzz,
+	{ entries: Fuzz.list(entry_gen, 5), fetched: Fuzz.list(fetched, 3), blueprint: Fuzz.list(fetched, 2), select: Fuzz.list(Fuzz.u8, 3), fault: Fuzz.u8_in(0, 6) }.Fuzz,
 	|r| {
 		entries = unique_by(r.entries, |item| item.source.name)
 		sources = entries.map(|item| item.source)
 		programs = unique_by(r.fetched, |item| { name: item.name, system: item.system })
+		executables = unique_by(r.blueprint, |item| item.system).map(|item| { ..item, name: "blueprint" })
 		pins = entries.keep_oks(|item| item.pin)
-		known = sources.map(|item| item.name).concat(programs.map(|item| item.name))
+		known = sources.map(|item| item.name).concat(programs.map(|item| item.name)).concat(executables.map(|item| item.name))
 		# Each index picks a known name; none picks every entry.
 		names = unique_by(r.select.keep_oks(|index| known.get(index.to_u64() % U64.max(known.len(), 1))), |name| name)
 		# Longer than every known name, so no entry has it.
 		stranger = "${Str.join_with(known, "")}?"
-		lock = Lock.{ format: Lock.current_format, intent: Lock.intent_of(Spec.empty("fuzz")), sources, hints: [], fetched: programs }
+		lock = Lock.{ format: Lock.current_format, intent: Lock.intent_of(Spec.empty("fuzz")), sources, hints: [], fetched: programs, blueprint: executables }
 		# A provider's pins are read only when the Lock has a source of its own.
 		owns = sources.any(|item| item.provider == "guix")
 		match (r.fault, pins.first()) {

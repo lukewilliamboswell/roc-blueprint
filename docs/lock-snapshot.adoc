@@ -123,6 +123,10 @@ the digest was only computed. They are what a reviewer reads, not identity:
 neither changes `sha256` or `content_identity`, and neither is checked again
 when a program is downloaded.
 
+`LockSnapshot.executable(snapshot, system)` finds the `blueprint` executable
+the lock holds for a system, an entry of the same form. A report written
+before Blueprint 0.17.0 has no `blueprint` array and is read as holding none.
+
 `Source.digest_kind` is `File`, `Tree`, or `Unknown(originalText)`; even future
 kind strings remain unknown to a reader that does not understand them.
 `flat_sha256` is `Present(hash)` for Core-owned `SourceFile` entries and
@@ -148,7 +152,7 @@ with both compiler pins.
 `UnsupportedFormat(number)` or `InvalidReport(message)`. It validates a
 supported numeric format before that version's field shapes, so a valid
 future-format document is not mistaken for a malformed format-2 report.
-`source` and `fetched_program` return typed missing-entry errors.
+`source`, `fetched_program` and `executable` return typed missing-entry errors.
 
 Readers accept additive fields at every report record. Unrecognized ordinary
 fields are ignored; native metadata and unrecognized digest-kind/obtained

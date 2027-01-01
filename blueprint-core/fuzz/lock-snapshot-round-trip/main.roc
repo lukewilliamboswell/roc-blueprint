@@ -30,6 +30,11 @@ test = |snapshot|
 					crash "program lookup did not find ${entry.name}/${entry.system}"
 				}
 			}
+			for entry in snapshot.blueprint {
+				if LockSnapshot.executable(snapshot, entry.system) != Ok(entry) {
+					crash "executable lookup did not find ${entry.system}"
+				}
+			}
 			Fuzz.keep
 		}
 		Err(error) => crash "well-formed snapshot was refused: ${LockSnapshot.describe(error)}"
@@ -142,10 +147,11 @@ fetched = Fuzz.map(
 
 snapshot_generator : Fuzz.Generator(LockSnapshot)
 snapshot_generator = Fuzz.map(
-	{ sources: Fuzz.list(source, 4), fetched: Fuzz.list(fetched, 4) }.Fuzz,
+	{ sources: Fuzz.list(source, 4), fetched: Fuzz.list(fetched, 4), blueprint: Fuzz.list(fetched, 2) }.Fuzz,
 	|r| LockSnapshot.{
 		sources: unique_by(r.sources, |entry| entry.name),
 		fetched: unique_by(r.fetched, |entry| { name: entry.name, system: entry.system }),
+		blueprint: unique_by(r.blueprint, |entry| entry.system),
 	},
 )
 
