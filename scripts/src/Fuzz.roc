@@ -16,16 +16,25 @@ import Script
 ## next run starts from what this one reached.
 Fuzz := [].{
 
-	## `Replay` runs each committed corpus input once, which takes seconds and
-	## is the same every time. `Timed` fuzzes each target for that many seconds.
-	Mode : [Replay, Timed(U64)]
+	## `Smoke` runs each committed corpus input, then a bounded number of new
+	## ones from a fixed seed: what every pull request runs. `Timed` fuzzes each
+	## target for that many seconds.
+	Mode : [Smoke, Timed(U64)]
 
 	targets_dir = "blueprint-core/fuzz"
 
-	## A target that generates its own inputs has no corpus to replay. It
-	## gets this many inputs from a fixed seed instead, so the run is repeatable.
-	generated_runs : U64
-	generated_runs = 20_000
+	## What a smoke run gives each target: this many inputs, or this many
+	## seconds if they take longer. The seed is fixed, so the same code meets
+	## the same inputs in the same order.
+	smoke_runs : U64
+	smoke_runs = 20_000
+	smoke_seconds : U64
+	smoke_seconds = 60
+
+	## Seconds one input may take before it is reported as a hang. libFuzzer's
+	## own limit is twenty minutes.
+	input_seconds : U64
+	input_seconds = 10
 
 	## What a command line asks for: how to run, and which targets. No
 	## target named means every one.
@@ -34,7 +43,8 @@ Fuzz := [].{
 	request : List(Str) -> Try(Request, [BadArguments])
 	request = |args|
 		match args {
-			[] => Ok({ how: Replay, only: [] })
+			[] => Err(BadArguments)
+			["--smoke", .. as only] => Ok({ how: Smoke, only })
 			[seconds, .. as only] =>
 				match U64.from_str(seconds) {
 					Ok(count) => if (count > 0) Ok({ how: Timed(count), only }) else Err(BadArguments)
@@ -55,14 +65,14 @@ Fuzz := [].{
 	## committed corpus, deleted afterwards. `Kept` is a directory that
 	## outlives the run: libFuzzer writes what it finds to the first corpus
 	## directory it is given and only reads the others. `persistent` is
-	## `FUZZ_CORPUS`, or "". A replay never uses it, so CI stays the same
+	## `FUZZ_CORPUS`, or "". A smoke run never uses it, so it starts the same
 	## every time.
 	Corpus : [Scratch, Kept(Str)]
 
 	corpus : Mode, Str, Str -> Corpus
 	corpus = |how, persistent, target|
 		match how {
-			Replay => Scratch
+			Smoke => Scratch
 			Timed(_) => if (persistent.is_empty()) Scratch else Kept("${persistent}/${target}")
 		}
 
@@ -70,7 +80,7 @@ Fuzz := [].{
 	flags : Mode, Bool, Str, List(Str) -> List(Str)
 	flags = |how, has_corpus, artifact_prefix, dictionaries| {
 		length = match how {
-			Replay => if (has_corpus) ["-runs=0"] else ["-runs=${generated_runs.to_str()}", "-seed=1"]
+			Smoke => ["-runs=${smoke_runs.to_str()}", "-max_total_time=${smoke_seconds.to_str()}", "-seed=1"]
 			Timed(seconds) => ["-max_total_time=${seconds.to_str()}"]
 		}
 		# A generator decodes its value's choices from the input's bytes. libFuzzer
@@ -78,13 +88,13 @@ Fuzz := [].{
 		# this nearly every choice decodes from exhausted input, as its first
 		# option; a corpus of real documents needs no such help.
 		generated = if (has_corpus) [] else ["-len_control=0"]
-		length.concat(generated).concat(["-print_final_stats=1", "-artifact_prefix=${artifact_prefix}"]).concat(dictionaries.map(|dictionary| "-dict=${dictionary}"))
+		length.concat(generated).concat(["-timeout=${input_seconds.to_str()}", "-print_final_stats=1", "-artifact_prefix=${artifact_prefix}"]).concat(dictionaries.map(|dictionary| "-dict=${dictionary}"))
 	}
 
 	describe : Mode -> Str
 	describe = |how|
 		match how {
-			Replay => "corpus replay"
+			Smoke => "smoke"
 			Timed(seconds) => "${seconds.to_str()}s"
 		}
 
@@ -238,7 +248,8 @@ one! = |target, source, how, places| {
 	Stdout.line!(Str.join_with(done, "\n"))
 }
 
-expect Fuzz.request([]) == Ok({ how: Replay, only: [] })
+expect Fuzz.request([]) == Err(BadArguments)
+expect Fuzz.request(["--smoke"]) == Ok({ how: Smoke, only: [] }) and Fuzz.request(["--smoke", "spec-parse"]) == Ok({ how: Smoke, only: ["spec-parse"] })
 expect Fuzz.request(["300"]) == Ok({ how: Timed(300), only: [] })
 expect Fuzz.request(["300", "spec-parse"]) == Ok({ how: Timed(300), only: ["spec-parse"] })
 expect Fuzz.request(["0"]) == Err(BadArguments) and Fuzz.request(["soon"]) == Err(BadArguments) and Fuzz.request(["spec-parse", "300"]) == Err(BadArguments)
@@ -250,12 +261,13 @@ expect Fuzz.chosen(["a", "b"], ["a", "z"]) == Err(NoTarget("z"))
 # Only a timed run with a directory to keep inputs in leaves the scratch copy.
 expect Fuzz.corpus(Timed(30), "/kept", "spec-parse") == Kept("/kept/spec-parse")
 expect Fuzz.corpus(Timed(30), "", "spec-parse") == Scratch
-expect Fuzz.corpus(Replay, "/kept", "spec-parse") == Scratch
+expect Fuzz.corpus(Smoke, "/kept", "spec-parse") == Scratch
 
-expect Fuzz.flags(Replay, True, "/a/spec-parse-", ["/t/sexpr.dict"]) == ["-runs=0", "-print_final_stats=1", "-artifact_prefix=/a/spec-parse-", "-dict=/t/sexpr.dict"]
-expect Fuzz.flags(Replay, False, "/a/t-", []) == ["-runs=20000", "-seed=1", "-len_control=0", "-print_final_stats=1", "-artifact_prefix=/a/t-"]
-expect Fuzz.flags(Timed(30), True, "/a/t-", []) == ["-max_total_time=30", "-print_final_stats=1", "-artifact_prefix=/a/t-"]
-expect Fuzz.flags(Timed(30), False, "/a/t-", []) == ["-max_total_time=30", "-len_control=0", "-print_final_stats=1", "-artifact_prefix=/a/t-"]
+# Both modes mutate a corpus and bound each input's time; a generator alone is given long inputs at once.
+expect Fuzz.flags(Smoke, True, "/a/spec-parse-", ["/t/sexpr.dict"]) == ["-runs=20000", "-max_total_time=60", "-seed=1", "-timeout=10", "-print_final_stats=1", "-artifact_prefix=/a/spec-parse-", "-dict=/t/sexpr.dict"]
+expect Fuzz.flags(Smoke, False, "/a/t-", []) == ["-runs=20000", "-max_total_time=60", "-seed=1", "-len_control=0", "-timeout=10", "-print_final_stats=1", "-artifact_prefix=/a/t-"]
+expect Fuzz.flags(Timed(30), True, "/a/t-", []) == ["-max_total_time=30", "-timeout=10", "-print_final_stats=1", "-artifact_prefix=/a/t-"]
+expect Fuzz.flags(Timed(30), False, "/a/t-", []) == ["-max_total_time=30", "-len_control=0", "-timeout=10", "-print_final_stats=1", "-artifact_prefix=/a/t-"]
 
 expect Fuzz.tail("a\nb\nc", 2) == "b\nc" and Fuzz.tail("a\nb", 5) == "a\nb"
 

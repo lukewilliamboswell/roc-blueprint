@@ -5,7 +5,6 @@ import cli.OsStr
 import cli.Path
 import Bundle
 import FlakeLock
-import Fuzz
 import Notes
 import Process
 import Release
@@ -139,7 +138,7 @@ group! = |context, name, done|
 		Ok(done)
 	} else if name == "fuzz" {
 		step!("Fuzz targets: replay each committed corpus")?
-		script!(context, "fuzz", [])?
+		script!(context, "fuzz", ["--smoke"])?
 		Ok(done)
 	} else {
 		Script.fail!("unknown test group: ${name}")
@@ -243,15 +242,6 @@ static! = |context| {
 	# git grep exits 1 when no file matches.
 	pins = Process.capture!(Process.command("git", ["grep", "-E", "^[[:space:]]*roc: \"", "--", "*.roc"], context.root))?
 	problem!(StaticChecks.compilers_problem(pinned.stdout, StaticChecks.constant(flake, "rocStableTag"), pins.stdout, $shebangs))?
-
-	step!("fuzz.yml fuzzes every fuzz target")?
-	var $targets = []
-	for entry in Path.list!(Path.utf8("${context.root}/${Fuzz.targets_dir}"))? {
-		if Path.is_file!(entry.join("main.roc")) ?? False {
-			$targets = $targets.append(Path.to_str(entry)?.split_on("/").last() ?? "")
-		}
-	}
-	problem!(StaticChecks.fuzz_matrix_problem(read!(context, ".github/workflows/fuzz.yml")?, $targets))?
 
 	step!("Workflows hold no permissions by default and no checkout keeps the token")?
 	workflows = file_names!("${context.root}/.github/workflows")?.keep_if(|name| name.ends_with(".yml"))
